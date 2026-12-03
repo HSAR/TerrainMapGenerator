@@ -4,6 +4,7 @@ import com.raylabz.opensimplex.Range
 import io.hsar.mapgenerator.contourgenerator.TopographyGenerator
 import io.hsar.mapgenerator.contourgenerator.TopographyRenderer
 import io.hsar.mapgenerator.contourgenerator.TopographyRequest
+import io.hsar.mapgenerator.contourgenerator.TerrainProfile
 import io.hsar.mapgenerator.graph.Cell
 import io.hsar.mapgenerator.graph.GraphUtils
 import io.hsar.mapgenerator.graph.GraphUtils.relax
@@ -37,6 +38,8 @@ class TerrainMapGenerator(
     private val graphMapWidthMetres: Double = width * metresPerPixel,
     private val graphMapHeightMetres: Double = height * metresPerPixel,
     seed: Long = System.currentTimeMillis(),
+    terrainProfile: TerrainProfile = TerrainProfile.SEEDED,
+    noiseScale: Double = 1_750.0,
 ) {
 
     init {
@@ -54,10 +57,13 @@ class TerrainMapGenerator(
             height = height,
             seed = seed,
             worldUnitsPerPixel = metresPerPixel,
-            noiseScale = TERRAIN_NOISE_SCALE_METRES,
+            noiseScale = noiseScale,
+            terrainProfile = terrainProfile,
             contourLevels = contourLevels(metresPerContour),
         ),
     )
+    val resolvedTerrainProfile: TerrainProfile
+        get() = topography.resolvedTerrainProfile
     private val graphData by lazy { graphCache.getOrPut(cacheKey) { buildGraphData() } }
 
     fun generateGraphImage(): BufferedImage {
@@ -123,7 +129,6 @@ class TerrainMapGenerator(
         private val logger: Logger = LogManager.getLogger(TerrainMapGenerator::class.java)
 
         private const val POINTS_PER_MAP_HEIGHT_METRE = 90.0 // Roughly 25 points at 1920x1080 with 2m/px.
-        private const val TERRAIN_NOISE_SCALE_METRES = 1_750.0
         val SAMPLE_SIZE = 0.02
         private val graphCache = ConcurrentHashMap<GraphCacheKey, GraphData>()
     }

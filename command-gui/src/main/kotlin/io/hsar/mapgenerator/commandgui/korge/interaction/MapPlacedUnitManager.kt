@@ -1,8 +1,28 @@
 package io.hsar.mapgenerator.commandgui.korge.interaction
 
+import io.hsar.mapgenerator.commandgui.operation.OlympiadDawnBeamRules
+import io.hsar.mapgenerator.commandgui.operation.OlympiadDawnShip
+import io.hsar.mapgenerator.commandgui.operation.OlympiadDawnShipDamage
+import io.hsar.mapgenerator.commandgui.operation.OlympiadDawnShipDefinition
+import io.hsar.mapgenerator.commandgui.operation.OlympiadDawnShipWeapon
+import io.hsar.mapgenerator.commandgui.operation.OlympiadDawnSquadronStatus
+import io.hsar.mapgenerator.commandgui.operation.OperationFireArcOverlayBuilder
+import io.hsar.mapgenerator.commandgui.operation.OperationFireArcPrimitive
+import io.hsar.mapgenerator.commandgui.operation.OperationFireArcWeaponDefinition
+
+import io.hsar.mapgenerator.commandgui.GridReferenceFields
+import io.hsar.mapgenerator.commandgui.GridReferenceFormatter
 import io.hsar.mapgenerator.commandgui.MapViewerFeatureFlag
 import io.hsar.mapgenerator.commandgui.MapViewerFeatureFlags
 import io.hsar.mapgenerator.commandgui.ViewerGeometry
+import io.hsar.mapgenerator.commandgui.korge.adapter.toOperationUnit
+import io.hsar.mapgenerator.commandgui.operation.OperationTacticalEngagementService
+import io.hsar.mapgenerator.commandgui.operation.OperationTacticalFirePreparationResult
+import io.hsar.mapgenerator.commandgui.operation.OperationTacticalFireUsage
+import io.hsar.mapgenerator.commandgui.operation.OperationTacticalTargetingReport
+import io.hsar.mapgenerator.commandgui.korge.persistence.TacticalFireKey
+import io.hsar.mapgenerator.commandgui.korge.persistence.TacticalFireUsage
+import io.hsar.mapgenerator.commandgui.korge.persistence.TacticalTurnMarker
 import io.hsar.mapgenerator.commandgui.korge.ui.DestroyedUnitsDisplay
 import io.hsar.mapgenerator.commandgui.korge.ui.MapViewerDialogManager
 import io.hsar.mapgenerator.commandgui.korge.ui.MapViewerDialogPositionSync
@@ -14,15 +34,13 @@ import io.hsar.mapgenerator.commandgui.korge.ui.MapViewerUiStateStyle
 import io.hsar.mapgenerator.commandgui.korge.ui.MapViewerUnitEditDialog
 import io.hsar.mapgenerator.commandgui.korge.ui.UnitAffiliationUi
 import io.hsar.mapgenerator.commandgui.korge.ui.focusTargetBounds
-import io.hsar.mapgenerator.commandgui.save.TacticalFireKey
-import io.hsar.mapgenerator.commandgui.save.TacticalFireUsage
-import io.hsar.mapgenerator.commandgui.save.TacticalTurnMarker
 import io.hsar.mapgenerator.grid.GridLayer
 import io.hsar.mapgenerator.image.Palette
 import korlibs.event.Key
 import korlibs.event.MouseButton
 import korlibs.image.bitmap.Bitmap32
 import korlibs.image.color.RGBA
+import korlibs.io.util.buildList
 import korlibs.korge.internal.KorgeInternal
 import korlibs.korge.view.Container
 import korlibs.korge.view.GraphicsRenderer
@@ -34,6 +52,8 @@ import korlibs.math.geom.Angle
 import korlibs.math.geom.Point
 import korlibs.math.geom.Vector2D
 import java.awt.Color
+import java.util.Collections.emptyList
+import java.util.Collections.emptySet
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.floor
@@ -59,6 +79,7 @@ internal class MapPlacedUnitManager(
     initialUnitIconSizePx: Double = UnitIconDisplaySize.DEFAULT_PX,
     initialFireArcDisplayMode: FireArcDisplayMode = FireArcDisplayMode.AllUnits,
     private val canInteractWithUnits: () -> Boolean = { true },
+    private val enabledFeatureFlagsProvider: () -> Set<MapViewerFeatureFlag> = { MapViewerFeatureFlags.enabled },
     private val isHigherPriorityDragInProgress: () -> Boolean = { false },
     private val noteReferenceMenuActionsProvider: (MapPlacedObjectSnapshot) -> List<MapPlacedObjectMenuAction> = { emptyList() },
     private val onMovePreviewChanged: (MapObjectMovePreview?) -> Unit = {},
@@ -82,7 +103,7 @@ internal class MapPlacedUnitManager(
 ) {
     private val coordinateSpace = MapCoordinateSpace(geometry, mapWidth, mapHeight)
     private val units = mutableListOf<PlacedUnit>()
-    private var unitQueryService = UnitQueryService(emptyList(), mapWidth, mapHeight, mapUnitsPerPixel)
+    private var unitQueryService = KorgeUnitQueryAdapter(emptyList(), mapWidth, mapHeight, mapUnitsPerPixel)
     private val ecmLayer = unitLayer.container()
     private val activeEcmLayer = ecmLayer.container()
     private val previewEcmLayer = ecmLayer.container()
@@ -119,6 +140,15 @@ internal class MapPlacedUnitManager(
     }
 
     fun refreshEcmFields() {
+        if (!olympiadDawnTacticalEnabled()) {
+            activeEcmLayer.removeChildren()
+            previewEcmLayer.removeChildren()
+            ecmPreview = null
+            ecmDragHandle = null
+            renderedEcmSignature = null
+            renderedEcmPreviewSignature = null
+            return
+        }
         val activations = ecmActivationsProvider(tacticalTurnNumberProvider())
         val activeSignature = (activations.map { activation ->
             activation to units.firstOrNull { it.id == activation.emitterId }
@@ -482,14 +512,17 @@ internal class MapPlacedUnitManager(
             ?: false
 
     fun restoreTacticalDialog(dialog: io.hsar.mapgenerator.commandgui.korge.ui.MapViewerPersistedDialog): Boolean =
-        dialog.targetId
+        olympiadDawnTacticalEnabled() && dialog.targetId
             ?.let { value -> runCatching { MapPlacedObjectId(java.util.UUID.fromString(value)) }.getOrNull() }
             ?.let { id -> units.firstOrNull { it.id == id } }
             ?.let { unit -> unit.openTacticalDialog(unit, dialog); true }
             ?: false
 
     fun consumeTacticalSolution(unitId: MapPlacedObjectId, targetId: MapPlacedObjectId): Boolean =
-        units.firstOrNull { it.id == unitId }?.fireTacticalSolution(unitId, targetId) != null
+        olympiadDawnTacticalEnabled() && units.firstOrNull { it.id == unitId }?.fireTacticalSolution(unitId, targetId) != null
+
+    private fun olympiadDawnTacticalEnabled(): Boolean =
+        MapViewerFeatureFlag.OLYMPIAD_DAWN_EXPERIMENTAL in enabledFeatureFlagsProvider()
 
     fun cancelTransientState(targetId: MapPlacedObjectId? = null) {
         if (targetId == null || dragState?.unit?.id == targetId) {
@@ -816,7 +849,7 @@ internal class MapPlacedUnitManager(
     }
 
     private fun notifyUnitStateChanged() {
-        unitQueryService = UnitQueryService(units.map { it.snapshot() }, mapWidth, mapHeight, mapUnitsPerPixel)
+        unitQueryService = KorgeUnitQueryAdapter(units.map { it.snapshot() }, mapWidth, mapHeight, mapUnitsPerPixel)
         refreshOpenShipStatusPanels()
         refreshTacticalDialogs()
         renderedEcmSignature = null
@@ -838,8 +871,8 @@ internal class MapPlacedUnitManager(
 
     private fun updateLinkedSquadronHealth(fighter: PlacedUnit, remaining: Int) {
         val status = OlympiadDawnShip.squadronStatus(fighter.snapshot(), units.map { it.snapshot() }) ?: return
-        val carrier = units.firstOrNull { it.id == status.carrierId } ?: return
-        OlympiadDawnShip.updatedSquadronProperties(carrier.snapshot(), status.squadronId, remaining)
+        val carrier = units.firstOrNull { it.id.value == status.carrierId.value } ?: return
+        OlympiadDawnShip.updatedSquadronProperties(carrier.snapshot(), units.map { it.snapshot() }, status.squadronId, remaining)
             ?.let { properties -> updateShipDamage(carrier, OlympiadDawnShip.shipDamage(carrier.snapshot().copy(customProperties = properties)) ?: return) }
     }
 
@@ -1018,7 +1051,7 @@ internal class MapPlacedUnitManager(
             restored: io.hsar.mapgenerator.commandgui.korge.ui.MapViewerPersistedDialog? = null,
         ) {
             val snapshot = unit.snapshot()
-            unitQueryService = UnitQueryService(units.map { it.snapshot() }, mapWidth, mapHeight, mapUnitsPerPixel)
+            unitQueryService = KorgeUnitQueryAdapter(units.map { it.snapshot() }, mapWidth, mapHeight, mapUnitsPerPixel)
             val turnNumber = sitrepTurnNumberProvider()
             MapViewerSitrepDialog(
                 root = root,
@@ -1051,6 +1084,7 @@ internal class MapPlacedUnitManager(
             unit: PlacedUnit,
             restored: io.hsar.mapgenerator.commandgui.korge.ui.MapViewerPersistedDialog? = null,
         ) {
+            if (!olympiadDawnTacticalEnabled()) return
             val key = TacticalDialogKey(unit.id)
             if (dialogManager.hasTarget(key)) return
             val dialog = MapViewerTacticalDialog(
@@ -1096,9 +1130,7 @@ internal class MapPlacedUnitManager(
                 },
                 canFire = { target, weaponKeys -> canFireTacticalSelection(target, weaponKeys) },
                 onFire = { targetId, weaponKeys -> fireTacticalSolution(unit.id, targetId, weaponKeys) },
-                onFireResolved = { resolution ->
-                    MapViewerGunrepDialog(root, dialogManager, "gunrep-${java.util.UUID.randomUUID()}", resolution).open()
-                },
+                onFireResolved = { resolution -> resolution.openGunrep() },
             )
             tacticalDialogs[unit.id] = dialog
             if (dialog.open()) {
@@ -1114,6 +1146,7 @@ internal class MapPlacedUnitManager(
             targetId: MapPlacedObjectId,
             selectedWeaponKeys: Set<String>? = null,
         ): TacticalFireResolution? {
+            if (!olympiadDawnTacticalEnabled()) return null
             val unit = units.firstOrNull { it.id == unitId } ?: return null
             val usageKey = TacticalFireKey(tacticalTurnNumberProvider(), unitId)
             val usage = tacticalUsage(unit)
@@ -1128,35 +1161,18 @@ internal class MapPlacedUnitManager(
                 if (target.manualEcm) EcmRules.manual(modules.size) else EcmRules.automatic(modules.size, target.rangeU)
             }
             if (selectedEcm.isNotEmpty() && ecmShape == null) return null
-            val consumesFireControl = report.weapons.any {
-                it.key in weaponKeys && it.requiresFireControl && !(resolutionTargetIsFighter(targetId) && it.beamClass == 1)
-            }
-            if (consumesFireControl && usage.fireControlUsed >= report.fireControlCapacity) return null
             val resolutionTarget = units.firstOrNull { it.id == targetId } ?: return null
             val definition = unit.shipDefinition()
-            val consumables = definition?.let { sourceDefinition ->
-                contributions.mapNotNull { contribution ->
-                    sourceDefinition.weapons.firstOrNull { weapon ->
-                        OlympiadDawnShip.weaponKey(sourceDefinition, sourceDefinition.weapons.indexOf(weapon)) == contribution.weaponKey
-                    }
-                }
-            }.orEmpty()
-            val updatedProperties = unit.customProperties.toMutableMap()
-            if (consumables.isNotEmpty()) {
-                consumables.forEach { weapon ->
-                    val magazine = weapon.magazineId?.let { id -> definition?.systems?.firstOrNull { it.id == id } }
-                    val capacityId = magazine?.id ?: weapon.takeIf { it.submunition }
-                        ?.let { definition?.let { sourceDefinition -> OlympiadDawnShip.weaponKey(sourceDefinition, sourceDefinition.weapons.indexOf(it)) } }
-                    val capacity = magazine?.capacity ?: weapon.takeIf { it.submunition }?.let { 1 } ?: return@forEach
-                    val remaining = OlympiadDawnShip.capacityRemaining(updatedProperties, capacityId!!, capacity)
-                    if (remaining <= 0) return null
-                    updatedProperties[OlympiadDawnShip.magazinePropertyKey(capacityId)] = (remaining - 1).toString()
-                }
-            }
-            val updatedUsage = usage.copy(
-                firedWeapons = usage.firedWeapons + weaponKeys,
-                fireControlUsed = usage.fireControlUsed + if (consumesFireControl) 1 else 0,
-            )
+            val preparation = OperationTacticalEngagementService.prepareFire(
+                attacker = unit.snapshot().toOperationUnit(),
+                definition = definition,
+                report = OperationTacticalTargetingReport(report.weapons, emptyList(), report.fireControlCapacity, report.fireControlUsed),
+                contributions = contributions,
+                currentUsage = OperationTacticalFireUsage(usage.firedWeapons, usage.fireControlUsed),
+                targetIsFighter = resolutionTargetIsFighter(targetId),
+            ) as? OperationTacticalFirePreparationResult.Prepared ?: return null
+            val updatedProperties = preparation.attacker.customProperties
+            val updatedUsage = TacticalFireUsage(preparation.usage.firedWeapons, preparation.usage.fireControlUsed)
             val activation = ecmShape?.let { shape ->
                 val bearing = selectedPreview?.relativeBearingDegrees
                     ?: if (target.manualEcm) 0.0 else EcmRules.absoluteBearing(unit.snapshot(), resolutionTarget.snapshot().mapCoordinate, unitQueryService)
@@ -1282,6 +1298,7 @@ internal class MapPlacedUnitManager(
         }
 
         private fun openIntercept(pending: PendingIntercept) {
+            if (!olympiadDawnTacticalEnabled()) return
             val defender = units.firstOrNull { it.id == pending.defenderId } ?: return
             MapViewerTacticalDialog(
                 root = root,
@@ -1308,6 +1325,7 @@ internal class MapPlacedUnitManager(
                 persistenceTargetId = defender.id.value.toString(),
                 onFire = { _, selected -> resolvePendingIntercept(pending, selected) },
                 onFireResolved = { resolution ->
+                    if (!olympiadDawnTacticalEnabled()) return@MapViewerTacticalDialog
                     MapViewerGunrepDialog(
                         root,
                         dialogManager,
@@ -1323,6 +1341,7 @@ internal class MapPlacedUnitManager(
         }
 
         private fun resolvePendingIntercept(pending: PendingIntercept, selected: Set<String>): TacticalFireResolution? {
+            if (!olympiadDawnTacticalEnabled()) return null
             if (pending.defensiveFireResolved) return null
             pending.defensiveFireResolved = true
             val defender = units.firstOrNull { it.id == pending.defenderId } ?: return null
@@ -1357,6 +1376,7 @@ internal class MapPlacedUnitManager(
         }
 
         private fun resolveIncomingAttack(pending: PendingIntercept): TacticalFireResolution? {
+            if (!olympiadDawnTacticalEnabled()) return null
             if (pending.incomingResolved) return null
             pending.incomingResolved = true
             val defender = units.firstOrNull { it.id == pending.defenderId } ?: return null
@@ -1373,6 +1393,7 @@ internal class MapPlacedUnitManager(
         }
 
         private fun TacticalFireResolution.openGunrep() {
+            if (!olympiadDawnTacticalEnabled()) return
             MapViewerGunrepDialog(root, dialogManager, "gunrep-" + java.util.UUID.randomUUID(), this).open()
         }
 
@@ -1463,7 +1484,7 @@ internal class MapPlacedUnitManager(
             }
             val width = iconView.bitmap.width.toDouble()
             val height = iconView.bitmap.height.toDouble()
-            val fireArcsEnabled = MapViewerFeatureFlag.OLYMPIAD_DAWN_EXPERIMENTAL in MapViewerFeatureFlags.enabled &&
+            val fireArcsEnabled = olympiadDawnTacticalEnabled() &&
                     (id in tacticalDialogs || shouldDrawFireArcs(this))
             val definition = if (fireArcsEnabled) {
                 OlympiadDawnShip.definition(customProperties) ?: OlympiadDawnShip.definition(template.customProperties)
@@ -1526,6 +1547,7 @@ internal class MapPlacedUnitManager(
     }
 
     private fun updateEcmPreview(unit: PlacedUnit, target: TacticalTarget?, selectedWeaponKeys: Set<String>) {
+        if (!olympiadDawnTacticalEnabled()) return
         val moduleKeys = selectedWeaponKeys.filterTo(linkedSetOf()) { it.startsWith("ecm-") }
         if (target == null || moduleKeys.isEmpty()) {
             if (ecmPreview?.emitterId == unit.id) ecmPreview = null
@@ -1552,6 +1574,7 @@ internal class MapPlacedUnitManager(
     }
 
     private fun canFireTacticalSelection(target: TacticalTarget, selectedWeaponKeys: Set<String>): Boolean {
+        if (!olympiadDawnTacticalEnabled()) return false
         if (selectedWeaponKeys.isEmpty()) return false
         val moduleCount = selectedWeaponKeys.count { it.startsWith("ecm-") }
         if (target.manualEcm) return moduleCount > 0 && ecmPreview?.let { EcmRules.valid(moduleCount, it.shape.rangeU, it.shape.widthDegrees, it.shape.intensity) } == true
@@ -1903,73 +1926,18 @@ internal class MapPlacedUnitManager(
             drawHighlightedFireArcSegment(parent, center, facingDegrees, originMapCoordinate, target, localPixelsPerUnit, color)
         }
 
-        data class ArcRange(val arcIndex: Int, val band: Int)
-
-        val beamWeapons = weapons.mapNotNull { weapon ->
-            val beamClass = weapon.beamClass ?: weapon.magazineId?.let { 2 } ?: weapon.salvoRack.takeIf { it }?.let { 2 } ?: weapon.pointDefense.takeIf { it }?.let { 1 }
-            ?: weapon.submunition.takeIf { it }?.let { 1 } ?: return@mapNotNull null
-            val arcIndices = weapon.arcs.mapNotNull { BEAM_ARC_ORDER.indexOf(it).takeIf { index -> index >= 0 } }.distinct()
-            arcIndices.takeIf { it.isNotEmpty() }?.let { beamClass to it }
-        }
-        val coverage = mutableMapOf<ArcRange, Int>()
-        beamWeapons.forEach { (beamClass, arcIndices) ->
-            arcIndices.forEach { arcIndex ->
-                (1..beamClass).forEach { band ->
-                    val key = ArcRange(arcIndex, band)
-                    coverage[key] = (coverage[key] ?: 0) + 1
-                }
-            }
-        }
-
-        val maximumBand = beamWeapons.maxOfOrNull { it.first } ?: return
-        (1..maximumBand).forEach { band ->
-            val counts = BEAM_ARC_ORDER.indices.map { arcIndex -> coverage[ArcRange(arcIndex, band)] ?: 0 }
-            val outerCounts = BEAM_ARC_ORDER.indices.map { arcIndex ->
-                beamWeapons.count { (beamClass, arcIndices) -> beamClass == band && arcIndex in arcIndices }
-            }
-            val commonCount = counts.minOrNull() ?: 0
-            val radius = band * OlympiadDawnBeamRules.RANGE_BAND_SIZE_U * localPixelsPerUnit
-            val widthForCount = { count: Int, isOuter: Boolean ->
-                if (count > 1) {
-                    (if (isOuter) BEAM_BORDER_WIDTH else BEAM_RANGE_BAND_WIDTH) * 2.0
-                } else {
-                    if (isOuter) BEAM_BORDER_WIDTH else BEAM_RANGE_BAND_WIDTH
-                }
-            }
-
-            val uniformBoundary = outerCounts.distinct().size <= 1
-            if (commonCount > 0 && uniformBoundary) {
-                drawCircle(
-                    parent,
-                    center,
-                    radius,
-                    if (outerCounts.firstOrNull()?.let { it > 0 } == true) borderColor else rangeBandColor,
-                    widthForCount(commonCount, outerCounts.firstOrNull()?.let { it > 0 } == true),
-                )
-            }
-            counts.forEachIndexed { arcIndex, count ->
-                if (count == 0 || (count <= commonCount && uniformBoundary)) return@forEachIndexed
-                val startDegrees = facingDegrees + arcIndex * BEAM_ARC_WIDTH_DEGREES - BEAM_ARC_WIDTH_DEGREES * 0.5
-                drawSectorArc(
-                    parent,
-                    center,
-                    radius,
-                    startDegrees,
-                    startDegrees + BEAM_ARC_WIDTH_DEGREES,
-                    if (outerCounts[arcIndex] > 0) borderColor else rangeBandColor,
-                    widthForCount(count, outerCounts[arcIndex] > 0),
-                )
-            }
-        }
-
-        beamWeapons.forEach { (beamClass, arcIndices) ->
-            if (arcIndices.size < BEAM_ARC_ORDER.size) {
-                val firstArc = arcIndices.first()
-                val startDegrees = facingDegrees + firstArc * BEAM_ARC_WIDTH_DEGREES - BEAM_ARC_WIDTH_DEGREES * 0.5
-                val endDegrees = startDegrees + arcIndices.size * BEAM_ARC_WIDTH_DEGREES
-                val maximumRadius = beamClass * OlympiadDawnBeamRules.RANGE_BAND_SIZE_U * localPixelsPerUnit
-                drawSectorRadius(parent, center, maximumRadius, startDegrees, borderColor, BEAM_BORDER_WIDTH)
-                drawSectorRadius(parent, center, maximumRadius, endDegrees, borderColor, BEAM_BORDER_WIDTH)
+        OperationFireArcOverlayBuilder.build(
+            facingDegrees,
+            weapons.map { weapon -> OperationFireArcWeaponDefinition(
+                weapon.arcs, weapon.beamClass, weapon.magazineId != null, weapon.pointDefense, weapon.submunition, weapon.salvoRack,
+            ) },
+        ).forEach { primitive ->
+            val radius = primitive.radiusUnits * localPixelsPerUnit
+            val primitiveColor = if (primitive.outerBoundary) borderColor else rangeBandColor
+            when (primitive) {
+                is OperationFireArcPrimitive.Circle -> drawCircle(parent, center, radius, primitiveColor, primitive.strokeWidthPx)
+                is OperationFireArcPrimitive.SectorArc -> drawSectorArc(parent, center, radius, primitive.startDegrees, primitive.endDegrees, primitiveColor, primitive.strokeWidthPx)
+                is OperationFireArcPrimitive.Radial -> drawSectorRadius(parent, center, radius, primitive.degrees, primitiveColor, primitive.strokeWidthPx)
             }
         }
     }

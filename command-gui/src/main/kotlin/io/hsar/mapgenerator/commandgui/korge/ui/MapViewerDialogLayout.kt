@@ -1,34 +1,12 @@
 package io.hsar.mapgenerator.commandgui.korge.ui
 
-import io.hsar.mapgenerator.commandgui.korge.interaction.SELECTION_FRAME_SCREEN_PADDING
+import io.hsar.mapgenerator.commandgui.MapViewerDialogChromeTokens
 import korlibs.math.geom.Vector2D
 
 internal data class MapViewerDialogSize(
     val width: Double,
     val height: Double,
 )
-
-internal data class MapViewerDialogBounds(
-    val left: Double,
-    val top: Double,
-    val width: Double,
-    val height: Double,
-) {
-    val right: Double
-        get() = left + width
-
-    val bottom: Double
-        get() = top + height
-
-    val size: MapViewerDialogSize
-        get() = MapViewerDialogSize(width, height)
-
-    fun movedTo(left: Double, top: Double): MapViewerDialogBounds =
-        copy(left = left, top = top)
-
-    fun resizedTo(width: Double, height: Double): MapViewerDialogBounds =
-        copy(width = width, height = height)
-}
 
 internal data class MapViewerDialogLayout(
     val bounds: MapViewerDialogBounds,
@@ -64,14 +42,14 @@ internal fun ScreenBounds.offsetBy(dx: Double, dy: Double): ScreenBounds =
 
 internal object MapViewerDialogLayoutBuilder {
     const val OUTER_PADDING = 16.0
-    const val TITLE_BAR_HEIGHT = 38.0
-    const val BORDER_INSET = 2.0
-    const val CONTENT_PADDING = 18.0
+    const val TITLE_BAR_HEIGHT = MapViewerDialogChromeTokens.TITLE_BAR_HEIGHT
+    const val BORDER_INSET = MapViewerDialogChromeTokens.BORDER_WIDTH
+    const val CONTENT_PADDING = MapViewerDialogChromeTokens.CONTENT_PADDING
     const val FOOTER_TOP_GAP = 14.0
     const val FOOTER_BOTTOM_PADDING = 16.0
     const val FOOTER_BUTTON_HEIGHT = 40.0
-    const val RESIZE_HANDLE_SIZE = 24.0
-    const val CLOSE_BUTTON_SIZE = TITLE_BAR_HEIGHT + BORDER_INSET * 2.0
+    const val RESIZE_HANDLE_SIZE = MapViewerDialogChromeTokens.RESIZE_HANDLE_SIZE
+    const val CLOSE_BUTTON_SIZE = MapViewerDialogChromeTokens.CONTROL_SIZE
     const val MIN_HEIGHT = 300.0
 
     fun defaultBounds(
@@ -192,8 +170,8 @@ internal object MapViewerDialogLayoutBuilder {
                 null
             },
             resizeHandle = ScreenBounds(
-                left = bounds.width - RESIZE_HANDLE_SIZE + SELECTION_FRAME_SCREEN_PADDING,
-                top = bounds.height - RESIZE_HANDLE_SIZE + SELECTION_FRAME_SCREEN_PADDING,
+                left = bounds.width - RESIZE_HANDLE_SIZE + MapViewerDialogChromeTokens.RESIZE_HANDLE_OUTSET,
+                top = bounds.height - RESIZE_HANDLE_SIZE + MapViewerDialogChromeTokens.RESIZE_HANDLE_OUTSET,
                 width = RESIZE_HANDLE_SIZE,
                 height = RESIZE_HANDLE_SIZE,
             ),
@@ -274,7 +252,7 @@ internal object MapViewerDialogLayoutBuilder {
         viewportHeight: Int,
         minimumWidth: Double = 0.0,
     ): MapViewerDialogBounds {
-        val size = clampSize(this.size, viewportWidth, viewportHeight, minimumWidth)
+        val size = clampSize(MapViewerDialogSize(width, height), viewportWidth, viewportHeight, minimumWidth)
         return resizedTo(size.width, size.height).movedTo(
             left = left.coerceIn(OUTER_PADDING, (viewportWidth - size.width - OUTER_PADDING).coerceAtLeast(OUTER_PADDING)),
             top = top.coerceIn(OUTER_PADDING, (viewportHeight - size.height - OUTER_PADDING).coerceAtLeast(OUTER_PADDING)),

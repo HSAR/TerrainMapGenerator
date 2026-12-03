@@ -1,13 +1,20 @@
 package io.hsar.mapgenerator.commandgui.korge.scene
 
-import io.hsar.mapgenerator.commandgui.MapViewerFeatureFlags
+import io.hsar.mapgenerator.commandgui.MapViewerDrawingColour
+import io.hsar.mapgenerator.commandgui.MapViewerDrawingMode
 import io.hsar.mapgenerator.commandgui.MapViewerRenderData
+import io.hsar.mapgenerator.commandgui.MapViewerSaveRepository
 import io.hsar.mapgenerator.commandgui.MapViewerSettings
 import io.hsar.mapgenerator.commandgui.MapViewerSetupInputs
 import io.hsar.mapgenerator.commandgui.MapViewerWindowTitle
-import io.hsar.mapgenerator.commandgui.korge.drawing.MapDrawingColour
+import io.hsar.mapgenerator.commandgui.korge.adapter.toLegacyEntries
+import io.hsar.mapgenerator.commandgui.korge.adapter.toLegacyTimeline
+import io.hsar.mapgenerator.commandgui.korge.adapter.toMapViewport
+import io.hsar.mapgenerator.commandgui.korge.adapter.toOperationContent
+import io.hsar.mapgenerator.commandgui.korge.adapter.toOperationTimeline
+import io.hsar.mapgenerator.commandgui.korge.adapter.toSavedCamera
+import io.hsar.mapgenerator.commandgui.korge.adapter.toViewport
 import io.hsar.mapgenerator.commandgui.korge.drawing.MapDrawingManager
-import io.hsar.mapgenerator.commandgui.korge.drawing.MapDrawingMode
 import io.hsar.mapgenerator.commandgui.korge.drawing.MapDrawingStore
 import io.hsar.mapgenerator.commandgui.korge.drawing.MapDrawingView
 import io.hsar.mapgenerator.commandgui.korge.interaction.AddTurnLedgerEntry
@@ -55,6 +62,8 @@ import io.hsar.mapgenerator.commandgui.korge.interaction.UnitSnapshot
 import io.hsar.mapgenerator.commandgui.korge.interaction.canStartPlacementDrag
 import io.hsar.mapgenerator.commandgui.korge.interaction.changeDescription
 import io.hsar.mapgenerator.commandgui.korge.interaction.displayName
+import io.hsar.mapgenerator.commandgui.korge.interaction.korge
+import io.hsar.mapgenerator.commandgui.korge.interaction.operation
 import io.hsar.mapgenerator.commandgui.korge.interaction.turnOriginFor
 import io.hsar.mapgenerator.commandgui.korge.interaction.withDisplayName
 import io.hsar.mapgenerator.commandgui.korge.launch.LaunchBackgroundGenerationSegments
@@ -70,6 +79,8 @@ import io.hsar.mapgenerator.commandgui.korge.launch.OperationLaunchConfiguration
 import io.hsar.mapgenerator.commandgui.korge.launch.OperationMapImage
 import io.hsar.mapgenerator.commandgui.korge.overlay.GridOverlayLinesView
 import io.hsar.mapgenerator.commandgui.korge.overlay.GridOverlayView
+import io.hsar.mapgenerator.commandgui.korge.persistence.LegacyOperationAdditionalData
+import io.hsar.mapgenerator.commandgui.korge.persistence.TacticalTurnMarker
 import io.hsar.mapgenerator.commandgui.korge.render.MapViewerRenderer
 import io.hsar.mapgenerator.commandgui.korge.render.RenderedMap
 import io.hsar.mapgenerator.commandgui.korge.ui.DestroyedUnitsDisplay
@@ -86,19 +97,15 @@ import io.hsar.mapgenerator.commandgui.korge.ui.MapViewerToolbar
 import io.hsar.mapgenerator.commandgui.korge.ui.MapViewerTransientNotice
 import io.hsar.mapgenerator.commandgui.korge.ui.UnitAffiliationUi
 import io.hsar.mapgenerator.commandgui.korge.ui.noteReferenceContextMenuActions
-import io.hsar.mapgenerator.commandgui.save.GeneratedImageAsset
-import io.hsar.mapgenerator.commandgui.save.LoadedOperation
+import io.hsar.mapgenerator.commandgui.operation.OperationDocument
+import io.hsar.mapgenerator.commandgui.operation.OperationGeneratedImage
+import io.hsar.mapgenerator.commandgui.operation.OperationObjectId
+import io.hsar.mapgenerator.commandgui.save.SitrepContactKey
 import io.hsar.mapgenerator.commandgui.save.MapThumbnailRenderer
-import io.hsar.mapgenerator.commandgui.save.OperationAdditionalData
-import io.hsar.mapgenerator.commandgui.save.OperationSaveCatalogue
-import io.hsar.mapgenerator.commandgui.save.OperationSaveLoader
 import io.hsar.mapgenerator.commandgui.save.OperationSaveRequest
 import io.hsar.mapgenerator.commandgui.save.OperationSaveWriter
 import io.hsar.mapgenerator.commandgui.save.OperationToolStorage
-import io.hsar.mapgenerator.commandgui.save.SitrepContactKey
-import io.hsar.mapgenerator.commandgui.save.TacticalTurnMarker
 import io.hsar.mapgenerator.commandgui.save.UiSessionState
-import io.hsar.mapgenerator.commandgui.save.toViewport
 import korlibs.event.Key
 import korlibs.image.bitmap.Bitmap32
 import korlibs.image.color.Colors
@@ -137,6 +144,8 @@ import java.awt.image.BufferedImage
 import java.nio.file.Path
 import java.time.Instant
 import java.util.*
+import java.util.Collections.emptyList
+import java.util.Collections.emptySet
 import java.util.concurrent.ConcurrentLinkedQueue
 import javax.swing.JFileChooser
 import javax.swing.JFrame
@@ -153,7 +162,6 @@ internal class MapViewerScene(
 
     @OptIn(KorgeExperimental::class)
     fun showWindow() {
-        MapViewerFeatureFlags.initialize(initialSettings.featureFlags)
         thread(name = "command-gui-korge", isDaemon = false) {
             val screenSize = Toolkit.getDefaultToolkit().screenSize
             val fontPreloadStartedAt = System.nanoTime()
@@ -211,7 +219,7 @@ internal class MapViewerScene(
                         MapViewerSettings,
                         List<LedgerEntry>,
                         OperationMapImage?,
-                        LoadedOperation?,
+                        OperationDocument?,
                         ReplayedLedger,
                         MapViewerRenderData,
                         RenderedMap,
@@ -310,7 +318,7 @@ internal class MapViewerScene(
                         settings: MapViewerSettings,
                         initialLedgerEntries: List<LedgerEntry> = emptyList(),
                         operationMapImage: OperationMapImage? = null,
-                        loadedOperation: LoadedOperation? = null,
+                        loadedOperation: OperationDocument? = null,
                     ) {
                         val viewport = displayViewport()
                         val loadingLayer = views.stage.container().also { layer ->
@@ -330,7 +338,7 @@ internal class MapViewerScene(
                             runCatching {
                                 val renderData = renderMap(settings)
                                 val renderedMap = renderer.render(renderData)
-                                val entries = loadedOperation?.ledgerEntries ?: initialLedgerEntries
+                                val entries = loadedOperation?.timeline?.toLegacyEntries() ?: initialLedgerEntries
                                 val replayStartedAt = System.nanoTime()
                                 val replayedLedger = LedgerReplay.replay(entries)
                                 logger.info("Viewer ledger replay took {}ms for {} entries", (System.nanoTime() - replayStartedAt) / 1_000_000, entries.size)
@@ -376,11 +384,11 @@ internal class MapViewerScene(
                         )
                         gameWindow.title = settings.windowTitle()
 
-                        val additionalData = OperationAdditionalData.fromJson(loadedOperation?.additionalDataJson)
+                        val additionalData = LegacyOperationAdditionalData.fromJson(loadedOperation?.additionalDataJson)
                         val restoredUiState = additionalData.uiState()
                         var currentTool = restoredUiState.selectedTool
-                        var currentDrawingMode = MapDrawingMode.FREEFORM
-                        var currentDrawingColour = MapDrawingColour.RED
+                        var currentDrawingMode = MapViewerDrawingMode.FREEFORM
+                        var currentDrawingColour = MapViewerDrawingColour.RED
                         lateinit var world: Camera
                         lateinit var sceneLayers: MapViewerSceneLayers
                         var escapeMenu: MapViewerEscapeMenu? = null
@@ -455,16 +463,16 @@ internal class MapViewerScene(
                         fun canStartPlacementDrag(): Boolean =
                             effectiveTool().canStartPlacementDrag()
 
-                        fun renderTurnThumbnailAsset(): GeneratedImageAsset {
+                        fun renderTurnThumbnailAsset(): OperationGeneratedImage {
                             val assetId = UUID.randomUUID()
-                            return GeneratedImageAsset(
+                            return OperationGeneratedImage(
                                 id = assetId,
                                 role = "turn-thumbnail",
                                 image = thumbnailRenderer.renderTurnThumbnail(
                                     mapImage = renderData.baseImage,
                                     geometry = renderedMap.geometry,
                                     gridLayer = renderData.gridLayer,
-                                    snapshots = objectController.snapshots(),
+                                    content = objectController.snapshots().toOperationContent(),
                                 ),
                             )
                         }
@@ -528,18 +536,18 @@ internal class MapViewerScene(
                                 operationName = settings.operationName ?: "Operation",
                                 createdAt = operationCreatedAt,
                                 updatedAt = Instant.now(),
-                                camera = saveViewport,
+                                camera = saveViewport.toSavedCamera(renderedMap.geometry, renderedMap.bitmap.width, renderedMap.bitmap.height),
                                 settings = settings,
                                 mapImage = renderData.baseImage,
                                 thumbnailImage = thumbnailImage,
                                 mapAssetSource = operationMapImage?.assetSource ?: loadedOperation?.mapAssetSource,
-                                ledgerEntries = actionHistory.fullTimelineEntries,
+                                timeline = actionHistory.toOperationTimeline(),
                                 generatedImageAssets = generatedImageAssets.values.toList(),
                                 additionalDataJson = additionalData.apply {
                                     updateUiState(
                                         UiSessionState(
                                             selectedTool = currentTool,
-                                            selectedObjectIds = selectionController.selectedIds().toList(),
+                                            selectedObjectIds = selectionController.selectedIds().map { OperationObjectId(it.value) },
                                             dialogs = dialogManager.persistedDialogs() + listOfNotNull(
                                                 sidebar.persistedDialog(),
                                                 graphicSidebar.persistedDialog(),
@@ -562,11 +570,12 @@ internal class MapViewerScene(
                                                 ?: thumbnailRenderer.renderOperationThumbnail(
                                                     mapImage = renderData.baseImage,
                                                     geometry = renderedMap.geometry,
-                                                    viewport = saveViewport,
+                                                    viewport = saveViewport.toMapViewport(),
                                                     gridLayer = renderData.gridLayer,
-                                                    snapshots = snapshots,
+                                                    content = snapshots.toOperationContent(),
                                                 ),
                                         ),
+                                        loadedOperation?.sourcePath ?: saveWriter.defaultSavePath(request.operationName, request.operationId),
                                     )
                                 }.onSuccess { target ->
                                     val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000
@@ -589,9 +598,7 @@ internal class MapViewerScene(
                             return true
                         }
 
-                        val autosaveController = MapViewerAutosaveController { complete ->
-                            saveOperation("Autosaved") { success -> complete(success) }
-                        }
+                        lateinit var autosaveController: MapViewerAutosaveController
 
                         fun clearTransientInteractionState() {
                             contextMenuManager.close()
@@ -647,7 +654,7 @@ internal class MapViewerScene(
                                     .associate { it.toPair() },
                             )
                             ecmPersistence.reconcileMarked(
-                                markedUnits.flatMap { snapshot -> TacticalTurnMarker.activations(snapshot.customProperties, snapshot.id) },
+                                markedUnits.flatMap { snapshot -> TacticalTurnMarker.activations(snapshot.customProperties, snapshot.id) }.map { it.operation() },
                             )
                             unitManager.refreshEcmFields()
                         }
@@ -808,20 +815,20 @@ internal class MapViewerScene(
                             onTacticalFireUsageChanged = { key, usage ->
                                 tacticalFirePersistence.replace(key, usage)
                             },
-                            ecmActivationsProvider = ecmPersistence::forTurn,
-                            onEcmActivation = ecmPersistence::add,
+                            ecmActivationsProvider = { turn -> ecmPersistence.forTurn(turn).map { it.korge() } },
+                            onEcmActivation = { ecmPersistence.add(it.operation()) },
                             sitrepContactStateProvider = { turnNumber, observerId ->
-                                sitrepContactPersistence.stateFor(SitrepContactKey(turnNumber, observerId))
+                                sitrepContactPersistence.stateFor(SitrepContactKey(turnNumber, OperationObjectId(observerId.value))).korge()
                             },
                             sitrepPreviousContactStateProvider = { turnNumber, observerId ->
                                 if (turnNumber <= 1) {
                                     io.hsar.mapgenerator.commandgui.korge.interaction.SitrepContactState()
                                 } else {
-                                    sitrepContactPersistence.stateFor(SitrepContactKey(turnNumber - 1, observerId))
+                                    sitrepContactPersistence.stateFor(SitrepContactKey(turnNumber - 1, OperationObjectId(observerId.value))).korge()
                                 }
                             },
                             onSitrepContactStateChanged = { turnNumber, observerId, state ->
-                                sitrepContactPersistence.update(SitrepContactKey(turnNumber, observerId), state)
+                                sitrepContactPersistence.update(SitrepContactKey(turnNumber, OperationObjectId(observerId.value)), state.operation())
                             },
                         )
                         unitManagerReady = true
@@ -1107,6 +1114,17 @@ internal class MapViewerScene(
                                 noteStore.reorder(ids)
                             }
                         }
+                        autosaveController = MapViewerAutosaveController { complete ->
+                            if (actionHistory.canRedo) {
+                                clearTransientInteractionState()
+                                selectionController.clear()
+                                actionHistory.advanceToLiveHeadForAutosave(ledgerController)
+                                turnMode = TurnPanelMode.Edit
+                                reconcileMarkedTacticalState()
+                                refreshHistoryUi()
+                            }
+                            saveOperation("Autosaved") { success -> complete(success) }
+                        }
                         fun performUndo() {
                             val wasReadOnly = turnMode is TurnPanelMode.ReadOnly
                             actionHistory.undoEntry(ledgerController)?.let {
@@ -1229,7 +1247,7 @@ internal class MapViewerScene(
                                 if (!(isReadOnly() && it != MapViewerTool.MEASURE)) {
                                     currentTool = it
                                     if (it != MapViewerTool.DRAW) {
-                                        currentDrawingMode = MapDrawingMode.FREEFORM
+                                        currentDrawingMode = MapViewerDrawingMode.FREEFORM
                                     }
                                     if (it != MapViewerTool.SELECT) {
                                         selectionController.clear()
@@ -1291,7 +1309,7 @@ internal class MapViewerScene(
                             startupReplayInProgress = false
                             drawingView.update(drawingStore.state, currentViewport.zoom)
                             refreshHistoryUi()
-                            selectionController.restoreSelection(restoredUiState.selectedObjectIds)
+                            selectionController.restoreSelection(restoredUiState.selectedObjectIds.map { MapPlacedObjectId(it.value) })
                             restoredUiState.dialogs
                                 .filter { it.type == "note" }
                                 .forEach { dialog -> notesPanel?.restoreNote(dialog) }
@@ -1315,7 +1333,9 @@ internal class MapViewerScene(
                         objectController.restoreAll(replayedLedger.objects)
                         replayedLedger.notes.forEach(noteStore::upsert)
                         reconcileMarkedTacticalState()
-                        (loadedOperation?.ledgerEntries ?: initialLedgerEntries).forEach(actionHistory::record)
+                        loadedOperation?.timeline?.toLegacyTimeline()?.let { timeline ->
+                            actionHistory.restore(timeline.entries, timeline.appliedCount)
+                        } ?: actionHistory.restore(initialLedgerEntries)
                         completeStartupReplay()
 
                         sceneLayers.ui.addUpdater {
@@ -1425,7 +1445,7 @@ internal class MapViewerScene(
                             initialViewport = currentViewport,
                             currentTool = { effectiveTool() },
                             currentDrawingMode = { currentDrawingMode },
-                            currentDrawingColour = { currentDrawingColour.color },
+                            currentDrawingColour = { currentDrawingColour.argb },
                             drawingStore = drawingStore,
                             canUseUndoRedo = {
                                 !dialogManager.isTextInputActive() &&
@@ -1517,7 +1537,7 @@ internal class MapViewerScene(
                     }
 
                     fun loadExistingOperation(path: Path) {
-                        val loaded = runCatching { OperationSaveLoader().load(path) }
+                        val loaded = runCatching { MapViewerSaveRepository().loadOperation(path) }
                             .onFailure { throwable ->
                                 logger.error("Failed to load operation from {}", path, throwable)
                             }
@@ -1555,9 +1575,7 @@ internal class MapViewerScene(
                         val loadGeneration = ++saveCatalogueLoadGeneration
                         thread(name = "command-gui-save-catalogue", isDaemon = true) {
                             val savedOperations = runCatching {
-                                val saveWriter = OperationSaveWriter()
-                                saveWriter.ensureDefaultStorage()
-                                OperationSaveCatalogue().list(saveWriter.defaultSaveDirectory())
+                                MapViewerSaveRepository(OperationSaveWriter().defaultSaveDirectory()).list()
                             }.onFailure { throwable ->
                                 logger.error("Failed to list saved operations", throwable)
                             }.getOrElse { emptyList() }

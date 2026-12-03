@@ -6,6 +6,7 @@ import com.beust.jcommander.Parameters
 import io.hsar.mapgenerator.TerrainMapGenerator
 import io.hsar.mapgenerator.commandgui.GridColourSelector
 import io.hsar.mapgenerator.commandgui.MapLayer
+import io.hsar.mapgenerator.commandgui.MapViewerBackend
 import io.hsar.mapgenerator.commandgui.MapViewerFeatureFlag
 import io.hsar.mapgenerator.commandgui.MapViewerFrame
 import io.hsar.mapgenerator.commandgui.MapViewerLayer
@@ -13,6 +14,7 @@ import io.hsar.mapgenerator.commandgui.MapViewerRenderData
 import io.hsar.mapgenerator.commandgui.MapViewerSettings
 import io.hsar.mapgenerator.commandgui.MapViewerSetupInputs
 import io.hsar.mapgenerator.commandgui.StaticImageLayer
+import io.hsar.mapgenerator.commandgui.korge.ui.MapViewerAppIconExporter
 import io.hsar.mapgenerator.grid.Coord
 import io.hsar.mapgenerator.grid.GridLayerBuilder
 import io.hsar.mapgenerator.grid.ReferenceSystem
@@ -26,14 +28,22 @@ import java.awt.RenderingHints
 import java.awt.image.BufferedImage
 import java.nio.file.Path
 import java.util.*
+import java.util.Collections.emptyList
 import java.util.concurrent.CancellationException
 import java.util.concurrent.ConcurrentHashMap
 import javax.imageio.ImageIO
 import kotlin.math.roundToInt
 import kotlin.system.exitProcess
 
-@Parameters(commandDescription = "Generates terrain maps and opens the KorGE map viewer.")
+@Parameters(commandDescription = "Generates terrain maps and opens the command map viewer.")
 object LaunchGuiCommand : Command("show-gui") {
+    @Parameter(
+        names = ["--viewer"],
+        description = "Viewer backend to launch: korge or compose.",
+        required = false,
+    )
+    private var viewer: String = defaultViewerBackendName()
+
     @Parameter(
         names = ["--map"],
         description = "Path to a map image to prefill the create new operation screen.",
@@ -50,12 +60,17 @@ object LaunchGuiCommand : Command("show-gui") {
 
     override fun run() {
         val staticLayers = loadStaticImageLayers(staticImagePaths)
+        val terrain = configuredTerrainOptions
         featureFlags.startupLogMessage()?.let(logger::info)
+        val selectedBackend = MapViewerBackend.fromCliName(viewer)
+        logger.info("Launching {} viewer backend", selectedBackend.cliName)
 
         MapViewerFrame(
-            renderMap = ::renderViewerImage,
+            renderMap = { settings -> renderViewerImage(settings, settings.seed, terrain) },
             initialSettings = viewerSettings(staticLayers),
-            initialSetupInputs = initialSetupInputs(mapPath, staticImagePaths),
+            initialSetupInputs = initialSetupInputs(mapPath, staticImagePaths, loadImage = selectedBackend != MapViewerBackend.COMPOSE),
+            featureFlags = featureFlags.toSet(),
+            backend = selectedBackend,
         ).showWindow()
     }
 
@@ -63,7 +78,6 @@ object LaunchGuiCommand : Command("show-gui") {
         availableLayers = buildViewerLayers(staticLayers),
         enabledLayerIds = defaultEnabledLayerIds(selectedLayers, staticLayers),
         staticLayerImages = staticLayers.associate { it.layer.id to it.image },
-        featureFlags = featureFlags.toSet(),
         seed = seed,
         unitsPerPixel = metresPerPixel,
         metresPerContour = metresPerContour,
@@ -77,10 +91,16 @@ object LaunchGuiCommand : Command("show-gui") {
         }
 }
 
+internal fun defaultViewerBackendName() = MapViewerBackend.DEFAULT.cliName
+
 @Parameters(commandDescription = "Generates a random terrain map and shows it in a GUI window.")
 object ShowImageCommand : Command("show-map") {
     override fun run() {
+        val terrain = configuredTerrainOptions
+        logger.info(terrain.feedback(seed))
         val terrainMapGenerator = TerrainMapGenerator(
+            terrainProfile = terrain.profile,
+            noiseScale = terrain.noiseScale,
             metresPerPixel = metresPerPixel,
             metresPerContour = metresPerContour,
             width = width,
@@ -110,7 +130,11 @@ object SaveImageCommand : Command("save-map") {
     private lateinit var path: String
 
     override fun run() {
+        val terrain = configuredTerrainOptions
+        logger.info(terrain.feedback(seed))
         val terrainMapGenerator = TerrainMapGenerator(
+            terrainProfile = terrain.profile,
+            noiseScale = terrain.noiseScale,
             metresPerPixel = metresPerPixel,
             metresPerContour = metresPerContour,
             width = width,
@@ -166,7 +190,95 @@ object ApplyGridCommand : Command("apply-grid") {
     }
 }
 
+@Parameters(commandDescription = "Exports the selected hostile OCT marker as a transparent PNG app icon.")
+object ExportAppIconCommand : Command("export-app-icon") {
+    @Parameter(
+        names = ["--target"],
+        description = "Path to save the PNG app icon to.",
+        required = true,
+    )
+    private lateinit var target: String
+
+    @Parameter(
+        names = ["--size"],
+        description = "Square output size in pixels. Defaults to 512; must be a positive power of two.",
+    )
+    private var size = MapViewerAppIconExporter.DEFAULT_SIZE
+
+    override fun run() {
+        MapViewerAppIconExporter.export(Path.of(target).toAbsolutePath().normalize(), size)
+        logger.info("Saved $size x $size app icon to ${Path.of(target).toAbsolutePath().normalize()}")
+    }
+}
+
+@Parameters(commandDescription = "Runs the packaged operation archive smoke test.")
+object PortableSmokeCommand : Command("portable-smoke") {
+    @Parameter(
+        names = ["--target"],
+        description = "Directory in which to create and reopen the smoke-test archive.",
+        required = true,
+    )
+    private lateinit var target: String
+
+    override fun run() {
+        val root = Path.of(target).toAbsolutePath().normalize()
+        java.nio.file.Files.createDirectories(root)
+        listOf(
+            "licenses/PROJECT_LICENSE.txt",
+            "licenses/THIRD_PARTY_NOTICES.txt",
+            "composeResources/io.hsar.mapgenerator.command_gui_compose.generated.resources/font/tv_nord_ef_regular_con.ttf",
+            "composeResources/io.hsar.mapgenerator.command_gui_compose.generated.resources/font/tv_nord_ef_bold_con.ttf",
+        ).forEach { resource ->
+            requireNotNull(javaClass.classLoader.getResourceAsStream(resource)).use { stream ->
+                require(stream.read() >= 0) { "Packaged resource was empty: $resource" }
+            }
+        }
+        System.getProperty("jpackage.app-path")?.let(Path::of)?.parent?.resolve("licenses")?.let { licenses ->
+            require(java.nio.file.Files.isRegularFile(licenses.resolve("PROJECT_LICENSE.txt"))) {
+                "Portable distribution omitted the project licence"
+            }
+            require(java.nio.file.Files.isRegularFile(licenses.resolve("THIRD_PARTY_NOTICES.txt"))) {
+                "Portable distribution omitted the third-party notices"
+            }
+        }
+        val smoke = Class.forName("io.hsar.mapgenerator.commandgui.compose.ComposePortableLifecycleSmoke")
+        smoke.getMethod("run", Path::class.java).invoke(null, root)
+        logger.info("Portable Compose lifecycle smoke test passed under $root")
+    }
+}
+
+@Parameters(commandDescription = "Initialises a packaged Compose renderer and records its physical scale.")
+object PortableRendererSmokeCommand : Command("portable-renderer-smoke") {
+    @Parameter(
+        names = ["--report"],
+        description = "Report file written after two Compose frames have been presented.",
+        required = true,
+    )
+    private lateinit var report: String
+
+    override fun run() {
+        val smoke = Class.forName("io.hsar.mapgenerator.commandgui.compose.ComposePortableLifecycleSmoke")
+        smoke.getMethod("runRendererProbe", Path::class.java).invoke(null, Path.of(report))
+    }
+}
+
 abstract class Command(val name: String) : Runnable {
+
+    @Parameter(
+        names = ["--biome", "--terrain-profile"],
+        converter = TerrainProfileConverter::class,
+        description = "Terrain morphology: seeded, rolling-plains, uplands, alpine, ridged-badlands. Defaults to seed-selected morphology.",
+    )
+    private var terrainProfile = io.hsar.mapgenerator.contourgenerator.TerrainProfile.SEEDED
+
+    @Parameter(
+        names = ["--noise-scale"],
+        description = "Terrain feature scale in metres; larger values produce broader features. Defaults to 1750.",
+    )
+    private var noiseScale = 1_750.0
+
+    internal val configuredTerrainOptions: TerrainOptions
+        get() = TerrainOptions(terrainProfile, noiseScale)
 
     @Parameter(
         names = ["--layer"],
@@ -177,10 +289,10 @@ abstract class Command(val name: String) : Runnable {
 
     @Parameter(
         names = ["--seed"],
-        description = "The seed used for deterministic map generation. Defaults to the current time.",
+        description = "The seed used for deterministic map generation. Defaults to a fresh random seed.",
         required = false
     )
-    protected var seed = System.currentTimeMillis()
+    protected var seed = Random().nextLong()
 
     @Parameter(
         names = ["--metres-per-pixel", "--metresPerPixel"],
@@ -190,7 +302,7 @@ abstract class Command(val name: String) : Runnable {
     protected var metresPerPixel = DEFAULT_METRES_PER_PIXEL
 
     @Parameter(
-        names = ["--metresPerContour"],
+        names = ["--metres-per-contour", "--metresPerContour"],
         description = "The distance represented by each contour line, in metres. Defaults to 10.",
         required = false
     )
@@ -198,7 +310,7 @@ abstract class Command(val name: String) : Runnable {
 
     @Parameter(
         names = ["--width"],
-        description = "The width of the map to generate, in pixels. Defaults to 720.",
+        description = "The width of the map to generate, in pixels. Defaults to 1920.",
         required = false
     )
     protected var width = 1920
@@ -266,9 +378,13 @@ internal fun availableCommands(): List<Command> =
         ShowImageCommand,
         SaveImageCommand,
         ApplyGridCommand,
+        ExportAppIconCommand,
+        PortableSmokeCommand,
+        PortableRendererSmokeCommand,
     )
 
-private fun renderViewerImage(settings: MapViewerSettings, seed: Long): MapViewerRenderData {
+private fun renderViewerImage(settings: MapViewerSettings, seed: Long, terrain: TerrainOptions = TerrainOptions()): MapViewerRenderData {
+    LogManager.getLogger("TopographyCLI").info(terrain.feedback(seed))
     fun ensureNotCancelled() {
         if (Thread.currentThread().isInterrupted) {
             throw CancellationException("Render cancelled")
@@ -284,6 +400,7 @@ private fun renderViewerImage(settings: MapViewerSettings, seed: Long): MapViewe
     val selectedLayers = settings.availableLayers.filter { it.id in settings.enabledLayerIds }
     val baseLayers = selectedLayers.filterNot { it.id == MapLayer.GRID.id }
     val baseKey = BaseRenderKey(
+        terrain = terrain,
         seed = seed,
         width = renderWidth,
         height = renderHeight,
@@ -293,6 +410,8 @@ private fun renderViewerImage(settings: MapViewerSettings, seed: Long): MapViewe
     )
     val terrainMapGenerator by lazy {
         TerrainMapGenerator(
+            terrainProfile = terrain.profile,
+            noiseScale = terrain.noiseScale,
             metresPerPixel = renderMetresPerPixel,
             metresPerContour = settings.metresPerContour,
             width = renderWidth,
@@ -402,6 +521,7 @@ internal fun renderSelectedLayers(
         .map { layer -> renderers.getValue(layer.id).invoke() }
 
 private data class BaseRenderKey(
+    val terrain: TerrainOptions,
     val seed: Long,
     val width: Int,
     val height: Int,
@@ -579,11 +699,15 @@ private fun outputLayerName(layer: MapViewerLayer): String =
 internal fun initialSetupInputs(
     mapPath: String?,
     legacyImagePaths: List<String>,
+    loadImage: Boolean = true,
 ): MapViewerSetupInputs {
     val path = mapPath ?: legacyImagePaths.firstOrNull() ?: return MapViewerSetupInputs()
     val absolutePath = Path.of(path).toAbsolutePath().normalize()
-    val image = ImageIO.read(absolutePath.toFile())
-        ?: error("Could not read image from $absolutePath")
+    val image = if (loadImage) {
+        io.hsar.mapgenerator.commandgui.MapViewerImageLoader.loadChecked(absolutePath.toFile(), trimTransparentBounds = false)
+    } else {
+        null
+    }
 
     return MapViewerSetupInputs(
         mapImagePath = absolutePath.toString(),

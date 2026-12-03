@@ -2,21 +2,20 @@ package io.hsar.mapgenerator.commandgui.save
 
 import io.hsar.mapgenerator.commandgui.AssetSource
 import io.hsar.mapgenerator.commandgui.GridColourSelector
-import io.hsar.mapgenerator.commandgui.geometryFor
-import io.hsar.mapgenerator.commandgui.korge.interaction.MapViewerGraphicTemplate
-import io.hsar.mapgenerator.commandgui.korge.interaction.MapViewerUnitTemplate
-import io.hsar.mapgenerator.commandgui.korge.launch.GridConfiguration
-import io.hsar.mapgenerator.commandgui.korge.launch.defaultGridConfiguration
+import io.hsar.mapgenerator.commandgui.operation.OperationGraphicTemplate
+import io.hsar.mapgenerator.commandgui.operation.OperationUnitTemplate
 import io.hsar.mapgenerator.grid.CoordAxis
-import korlibs.image.bitmap.Bitmap32
 import java.awt.Graphics2D
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.StandardCopyOption
 import java.time.Clock
 import java.util.*
+import java.util.Collections.emptySet
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import javax.imageio.IIOImage
@@ -29,6 +28,7 @@ internal class OperationSaveWriter(
     private val clock: Clock = Clock.systemUTC(),
     private val uuidGenerator: () -> UUID = UUID::randomUUID,
     private val storage: OperationToolStorage = OperationToolStorage(),
+    private val archiveCommitter: OperationArchiveCommitter = OperationArchiveCommitter(),
 ) {
     fun write(request: OperationSaveRequest, targetPath: Path = defaultSavePath(request.operationName, request.operationId)): Path {
         if (targetPath.parent == defaultSaveDirectory()) {
@@ -37,7 +37,7 @@ internal class OperationSaveWriter(
             targetPath.parent?.let(Files::createDirectories)
         }
 
-        val assets = OperationAssetRegistry(uuidGenerator)
+        val assets = OperationAssetRegistry(uuidGenerator, setOf(request.operationId))
         val mapAsset = assets.registerBufferedImage(
             image = request.mapImage,
             role = ASSET_ROLE_MAP,
@@ -54,17 +54,15 @@ internal class OperationSaveWriter(
                 image = generatedAsset.image,
             )
         }
-        val ledgerMapper = LedgerEntrySaveMapper(assets)
-        val ledger = request.ledgerEntries.map(ledgerMapper::toDto)
+        val ledger = LedgerEntrySaveMapper(assets).toDtos(request.timeline)
         val updatedAt = request.updatedAt.takeIf { !it.isBefore(request.createdAt) } ?: clock.instant()
-        val geometry = geometryFor(request.mapImage)
         val gridConfiguration = request.settings.mapId
             ?.takeIf { it.isNotBlank() }
             ?.let { mapId ->
                 val startX = request.settings.gridStartX
                 val startY = request.settings.gridStartY
                 if (startX != null && startY != null) {
-                    GridConfiguration(
+                    SaveGridConfiguration(
                         mapId = mapId,
                         referenceSystem = request.settings.referenceSystem,
                         startX = startX,
@@ -73,7 +71,7 @@ internal class OperationSaveWriter(
                 } else {
                     null
                 }
-            } ?: defaultGridConfiguration(
+            } ?: defaultSaveGridConfiguration(
             mapImage = request.mapImage,
             unitsPerPixel = request.settings.unitsPerPixel,
             seed = request.settings.seed,
@@ -86,7 +84,7 @@ internal class OperationSaveWriter(
             createdAt = request.createdAt.toString(),
             updatedAt = updatedAt.toString(),
             thumbnailAssetId = thumbnailAsset.id.toString(),
-            camera = request.camera.toSaveCamera(geometry, request.mapImage.width, request.mapImage.height),
+            camera = CameraSaveDto(request.camera.x, request.camera.y, request.camera.zoom),
             map = MapSaveDto(
                 unitsPerPixel = request.settings.unitsPerPixel,
                 assetId = mapAsset.id.toString(),
@@ -109,22 +107,24 @@ internal class OperationSaveWriter(
         )
         val ledgerFile = LedgerFileDto(entries = ledger)
 
-        ZipOutputStream(Files.newOutputStream(targetPath)).use { zip ->
-            assets.assets.forEach { asset ->
-                zip.putNextEntry(ZipEntry(asset.path))
-                zip.write(asset.bytes)
+        archiveCommitter.write(targetPath) { stagedPath ->
+            ZipOutputStream(Files.newOutputStream(stagedPath)).use { zip ->
+                assets.assets.forEach { asset ->
+                    zip.putNextEntry(ZipEntry(asset.path))
+                    zip.write(asset.bytes)
+                    zip.closeEntry()
+                }
+                zip.putNextEntry(ZipEntry(GAME_JSON))
+                zip.write(OperationSaveJson.objectMapper.writeValueAsBytes(game))
                 zip.closeEntry()
-            }
-            zip.putNextEntry(ZipEntry(GAME_JSON))
-            zip.write(OperationSaveJson.objectMapper.writeValueAsBytes(game))
-            zip.closeEntry()
-            zip.putNextEntry(ZipEntry(LEDGER_JSON))
-            zip.write(OperationSaveJson.objectMapper.writeValueAsBytes(ledgerFile))
-            zip.closeEntry()
-            request.additionalDataJson?.let { additionalData ->
-                zip.putNextEntry(ZipEntry(ADDITIONAL_DATA_JSON))
-                zip.write(additionalData)
+                zip.putNextEntry(ZipEntry(LEDGER_JSON))
+                zip.write(OperationSaveJson.objectMapper.writeValueAsBytes(ledgerFile))
                 zip.closeEntry()
+                request.additionalDataJson?.let { additionalData ->
+                    zip.putNextEntry(ZipEntry(ADDITIONAL_DATA_JSON))
+                    zip.write(additionalData)
+                    zip.closeEntry()
+                }
             }
         }
 
@@ -158,39 +158,67 @@ internal class OperationSaveWriter(
     }
 }
 
+internal class OperationArchiveCommitter(
+    private val move: (Path, Path, Boolean) -> Path = { source, target, atomic ->
+        if (atomic) Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        else Files.move(source, target, StandardCopyOption.REPLACE_EXISTING)
+    },
+) {
+    fun write(targetPath: Path, writeArchive: (Path) -> Unit) {
+        val absoluteTarget = targetPath.toAbsolutePath()
+        val parent = absoluteTarget.parent ?: error("Save target must have a parent directory")
+        Files.createDirectories(parent)
+        val staged = Files.createTempFile(parent, ".${absoluteTarget.fileName}.", ".tmp")
+        try {
+            writeArchive(staged)
+            try {
+                move(staged, absoluteTarget, true)
+            } catch (_: AtomicMoveNotSupportedException) {
+                replaceWithBackup(staged, absoluteTarget)
+            }
+        } finally {
+            Files.deleteIfExists(staged)
+        }
+    }
+
+    private fun replaceWithBackup(staged: Path, target: Path) {
+        val backup = target.takeIf(Files::exists)?.let {
+            Files.createTempFile(target.parent, ".${target.fileName}.", ".backup").also(Files::deleteIfExists)
+        }
+        try {
+            backup?.let { move(target, it, false) }
+            try {
+                move(staged, target, false)
+            } catch (failure: Throwable) {
+                backup?.takeIf(Files::exists)?.let { move(it, target, false) }
+                throw failure
+            }
+        } finally {
+            backup?.let { runCatching { Files.deleteIfExists(it) } }
+        }
+    }
+}
+
 internal class OperationAssetRegistry(
     private val uuidGenerator: () -> UUID,
+    reservedIds: Set<UUID> = emptySet(),
 ) {
     private val registeredAssets = mutableListOf<RegisteredAsset>()
     private val templateAssets = mutableMapOf<String, RegisteredAsset>()
+    private val allocatedIds = reservedIds.toMutableSet()
 
     val assets: List<RegisteredAsset>
         get() = registeredAssets.toList()
 
-    fun registerTemplate(template: MapViewerUnitTemplate): RegisteredAsset =
+    fun registerTemplate(template: OperationUnitTemplate): RegisteredAsset =
         templateAssets.getOrPut(template.assetKey()) {
-            registerBitmap(
-                bitmap = template.bitmap,
-                role = "unit-icon",
-                source = template.assetSource,
-            )
+            registerBufferedImage(template.image, "unit-icon", template.assetSource)
         }
 
-    fun registerGraphicTemplate(template: MapViewerGraphicTemplate): RegisteredAsset =
-        templateAssets.getOrPut("graphic:${template.assetSource?.path ?: template.bitmap.contentKey()}") {
-            registerBitmap(template.bitmap, "graphic-icon", template.assetSource)
+    fun registerGraphicTemplate(template: OperationGraphicTemplate): RegisteredAsset =
+        templateAssets.getOrPut("graphic:${template.assetSource?.path ?: template.image.contentKey()}") {
+            registerBufferedImage(template.image, "graphic-icon", template.assetSource)
         }
-
-    private fun registerBitmap(bitmap: Bitmap32, role: String, source: AssetSource?): RegisteredAsset =
-        source
-            ?.existingFileAsset(role)
-            ?: bitmap.toBufferedImage().let { image ->
-                if (bitmap.hasTransparency()) {
-                    image.fallbackAsset(role = role, originalFilename = source?.originalFilename, forcePng = true)
-                } else {
-                    image.fallbackAsset(role = role, originalFilename = source?.originalFilename)
-                }
-            }
 
     fun registerBufferedImage(image: BufferedImage, role: String, source: AssetSource?): RegisteredAsset =
         source
@@ -223,7 +251,7 @@ internal class OperationAssetRegistry(
         val file = file().takeIf { path.isNotBlank() && it.isFile }
         val extension = extension.ifBlank { file?.extension?.lowercase().orEmpty() }.ifBlank { "bin" }
         val bytes = embeddedBytes ?: file?.toPath()?.let(Files::readAllBytes) ?: return null
-        val id = uuidGenerator()
+        val id = nextAssetId()
         return RegisteredAsset(
             id = id,
             path = "assets/$id.$extension",
@@ -239,7 +267,7 @@ internal class OperationAssetRegistry(
         originalFilename: String?,
         forcePng: Boolean = false,
     ): RegisteredAsset {
-        val id = uuidGenerator()
+        val id = nextAssetId()
         val usePng = forcePng || colorModel.hasAlpha()
         val extension = if (usePng) "png" else "jpg"
         return RegisteredAsset(
@@ -252,32 +280,18 @@ internal class OperationAssetRegistry(
         ).also(registeredAssets::add)
     }
 
-    private fun MapViewerUnitTemplate.assetKey(): String =
-        assetSource?.path ?: bitmap.contentKey()
+    private fun OperationUnitTemplate.assetKey(): String =
+        assetSource?.path ?: image.contentKey()
 
-    private fun Bitmap32.contentKey(): String =
+    private fun nextAssetId(): UUID = generateSequence(uuidGenerator).first(allocatedIds::add)
+
+    private fun BufferedImage.contentKey(): String =
         buildString {
             append(width).append('x').append(height).append(':')
             for (y in 0 until height) {
                 for (x in 0 until width) {
-                    append(getRgba(x, y).toArgbInt()).append(',')
+                    append(getRGB(x, y)).append(',')
                 }
-            }
-        }
-
-    private fun Bitmap32.toBufferedImage(): BufferedImage =
-        BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB).also { image ->
-            for (y in 0 until height) {
-                for (x in 0 until width) {
-                    image.setRGB(x, y, getRgba(x, y).toArgbInt())
-                }
-            }
-        }
-
-    private fun Bitmap32.hasTransparency(): Boolean =
-        (0 until height).any { y ->
-            (0 until width).any { x ->
-                getRgba(x, y).a != 255
             }
         }
 
@@ -363,9 +377,6 @@ internal class OperationAssetRegistry(
         const val JPEG_QUALITY = 0.72f
     }
 }
-
-private fun korlibs.image.color.RGBA.toArgbInt(): Int =
-    (a shl 24) or (r shl 16) or (g shl 8) or b
 
 internal data class RegisteredAsset(
     val id: UUID,

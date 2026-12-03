@@ -4,7 +4,10 @@ import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.databind.JsonNode
 import io.hsar.mapgenerator.commandgui.korge.drawing.MapDrawing
 import io.hsar.mapgenerator.commandgui.korge.drawing.MapDrawingIconRenderer
+import korlibs.datastructure.count
 import korlibs.image.bitmap.Bitmap32
+import korlibs.io.util.buildList
+import java.util.Collections.emptyMap
 import java.util.UUID
 import kotlin.Boolean
 import kotlin.Double
@@ -18,6 +21,7 @@ import kotlin.collections.forEachIndexed
 import kotlin.collections.lastIndex
 import kotlin.collections.toList
 import kotlin.let
+import kotlin.plus
 import kotlin.takeIf
 import kotlin.takeUnless
 import kotlin.text.Regex
@@ -210,7 +214,7 @@ private fun editDescription(item: String, changes: Map<String, JsonNode?>): Stri
 private fun MapPlacedObjectSnapshot.objectDescription(): String =
     when (this) {
         is UnitSnapshot -> "unit ${instanceName.ifBlank { template.name }} (${template.name})"
-        is GraphicSnapshot -> "graphic ${instanceName.ifBlank { template.name }} (${template.name})"
+        is GraphicSnapshot -> "graphic ${displayName() ?: instanceName.ifBlank { template.name }} (${template.name})"
         is DrawingSnapshot -> drawing.name
     }
 
@@ -606,6 +610,15 @@ internal class MapActionHistory {
         if (action is AddTurnLedgerEntry) overriddenTurnOrigins.clear()
     }
 
+    fun restore(entries: List<LedgerEntry>, appliedCount: Int = entries.size) {
+        require(appliedCount in 0..entries.size) { "Applied history count must be within the entry list" }
+        undoStack.clear()
+        redoStack.clear()
+        entries.take(appliedCount).forEach(undoStack::addLast)
+        entries.drop(appliedCount).asReversed().forEach(redoStack::addLast)
+        overriddenTurnOrigins.clear()
+    }
+
     fun resetTurnOrigin(unitId: MapPlacedObjectId, coordinate: MapCoordinate) {
         overriddenTurnOrigins[unitId] = coordinate
     }
@@ -659,6 +672,9 @@ internal class MapActionHistory {
                 redoEntry(controller)?.let(::add) ?: return@buildList
             }
         }
+
+    fun advanceToLiveHeadForAutosave(controller: LedgerController): List<LedgerEntry> =
+        revertToCurrent(controller)
 
     fun revertToAppliedIndex(index: Int, controller: LedgerController): List<LedgerEntry> =
         revertToLedgerIndex(index, controller)

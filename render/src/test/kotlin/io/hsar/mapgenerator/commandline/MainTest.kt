@@ -2,6 +2,7 @@ package io.hsar.mapgenerator.commandline
 
 import com.beust.jcommander.JCommander
 import io.hsar.mapgenerator.commandgui.MapViewerFeatureFlag
+import io.hsar.mapgenerator.commandgui.MapViewerBackend
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.equalTo
 import org.hamcrest.Matchers.hasItem
@@ -9,15 +10,29 @@ import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Test
 import java.awt.image.BufferedImage
 import java.io.File
+import java.util.Collections.emptyList
 import javax.imageio.ImageIO
 
 class MainTest {
+
+    @Test
+    fun `show gui defaults to Compose while KorGE remains selectable`() {
+        assertThat(defaultViewerBackendName(), equalTo(MapViewerBackend.COMPOSE.cliName))
+        assertThat(MapViewerBackend.fromCliName("korge"), equalTo(MapViewerBackend.KORGE))
+    }
 
     @Test
     fun `available commands include the GUI launcher`() {
         val commandNames = availableCommands().map { it.name }
 
         assertThat(commandNames, hasItem("show-gui"))
+    }
+
+    @Test
+    fun `available commands include the app icon exporter`() {
+        val commandNames = availableCommands().map { it.name }
+
+        assertThat(commandNames, hasItem("export-app-icon"))
     }
 
     @Test
@@ -66,6 +81,16 @@ class MainTest {
         assertThat(inputs.mapImagePath, equalTo(imageFile.absolutePath))
         assertThat(inputs.mapImage?.width, equalTo(8))
         assertThat(inputs.mapImage?.height, equalTo(6))
+    }
+
+    @Test
+    fun `compose startup defers map decoding to the launch workflow`() {
+        val imageFile = createImageFile("compose-map.png")
+
+        val inputs = initialSetupInputs(imageFile.absolutePath, emptyList(), loadImage = false)
+
+        assertThat(inputs.mapImagePath, equalTo(imageFile.absolutePath))
+        assertThat(inputs.mapImage, org.hamcrest.Matchers.nullValue())
     }
 
     private fun testCommand(): Command =
