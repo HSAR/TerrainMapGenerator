@@ -2,7 +2,6 @@ package io.hsar.mapgenerator.commandgui
 
 import io.hsar.mapgenerator.commandgui.operation.*
 import io.hsar.mapgenerator.commandgui.save.OperationSaveJson
-import korlibs.io.lang.toByteArray
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.equalTo
 import org.junit.jupiter.api.Test

@@ -144,6 +144,10 @@ Phases 4 and 5 are complete and their contracts remain protected above. The 21 A
 
 ### Phase 6 — Remove KorGE
 
+Pre-Phase 6 preparation isolates the fallback camera and tactical adapters under `korge` and keeps CLI icon export and archive tests renderer-neutral. `RendererSourceBoundaryTest` guards shared production sources, Compose, and the CLI. `MapViewerFrame` owns the remaining explicit KorGE dispatch. Keep the fallback operational until the compatibility release boundary is confirmed.
+
+Keep the packaged `show-gui --viewer=korge` invocation working with the equals form. KorGE starts its own window thread, so the desktop launcher must let viewer commands own the process lifetime. Schedule native Compose file dialogs on the next AWT event turn so their nested modal loop starts after Compose finishes dispatching the input event.
+
 After the fallback release, move final shared rules out of `korge`, delete KorGE views/models/dependencies and `LegacyOperationAdapter`, remove the backend selector/service seam, simplify `MapViewerFrame`, and split modules only where the resulting dependency graph warrants it. Do not mix cleanup with feature porting.
 
 ## Compatibility details that must survive

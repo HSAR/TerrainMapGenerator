@@ -4,6 +4,12 @@ import io.hsar.mapgenerator.commandgui.MapCoordinate
 import io.hsar.mapgenerator.commandgui.MapViewerRenderData
 import io.hsar.mapgenerator.commandgui.MapViewerSaveRepository
 import io.hsar.mapgenerator.commandgui.MapViewerSettings
+import io.hsar.mapgenerator.commandgui.korge.interaction.EditObjectAction
+import io.hsar.mapgenerator.commandgui.korge.interaction.LedgerActionDirection
+import io.hsar.mapgenerator.commandgui.korge.interaction.LedgerReplay
+import io.hsar.mapgenerator.commandgui.korge.interaction.UnitAffiliation
+import io.hsar.mapgenerator.commandgui.korge.interaction.UnitSnapshot
+import io.hsar.mapgenerator.commandgui.korge.interaction.changeDescription
 import io.hsar.mapgenerator.commandgui.operation.*
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.equalTo
@@ -16,6 +22,33 @@ import java.util.UUID
 class Phase2AuthoringRoundTripTest {
     @TempDir
     lateinit var savesDirectory: Path
+
+    @Test
+    fun `legacy replay restores saved unit edits and their redo descriptions`() {
+        val repository = MapViewerSaveRepository(savesDirectory)
+        val template = OperationUnitTemplate(OperationUnitTemplateId(UUID(0, 210)), "Alpha", image(4, 4), 0, affiliation = OperationUnitAffiliation.FRIEND)
+        val unit = OperationUnit(OperationObjectId(UUID(0, 211)), template.id, "Alpha 1", false, null, MapCoordinate(.25, .75), .08, .08)
+        val moved = unit.copy(instanceName = "Alpha 2", destroyed = true, facingDegrees = 135, coordinate = MapCoordinate(.5, .4))
+        val hostile = moved.copy(affiliation = OperationUnitAffiliation.HOSTILE)
+        val document = repository.createOperation(MapViewerSettings(operationName = "Legacy replay"), MapViewerRenderData(image(64, 64)))
+        val timeline = document.timeline
+            .recordChange(OperationChangeSet(unitTemplates = listOf(OperationValueChange(after = template))))
+            .recordChange(OperationChangeSet(objects = listOf(OperationValueChange(after = unit))))
+            .recordChange(OperationChangeSet(objects = listOf(OperationValueChange(unit, moved))))
+            .recordChange(OperationChangeSet(objects = listOf(OperationValueChange(moved, hostile))))
+        val saved = repository.saveOperation(document.copy(timeline = timeline, sourcePath = savesDirectory.resolve("legacy-replay.zip")))
+
+        val entries = repository.loadOperation(saved.sourcePath!!).timeline.toLegacyEntries()
+        val replayed = LedgerReplay.replay(entries).objects.single() as UnitSnapshot
+        val edits = entries.filterIsInstance<EditObjectAction>()
+
+        assertThat(replayed.template.affiliation, equalTo(UnitAffiliation.Hostile))
+        assertThat(replayed.mapCoordinate, equalTo(moved.coordinate))
+        assertThat(edits.map { it.changeDescription(LedgerActionDirection.Redo) { replayed } }, equalTo(listOf(
+            "unit Alpha 2 (Alpha): renamed to Alpha 2, marked destroyed, facing 135°, moved to (0.5, 0.4)",
+            "unit Alpha 2 (Alpha): affiliation set to hostile",
+        )))
+    }
 
     @Test
     fun `ordinary phase two content retains ids images turns batches and descriptions across both viewers`() {

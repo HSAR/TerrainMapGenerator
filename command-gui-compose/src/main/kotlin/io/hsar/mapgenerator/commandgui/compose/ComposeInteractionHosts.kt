@@ -9,12 +9,15 @@ import io.hsar.mapgenerator.commandgui.MapViewerLoadException
 import io.hsar.mapgenerator.commandgui.MapViewerLoadFailure
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.suspendCancellableCoroutine
+import java.awt.EventQueue
 import java.awt.FileDialog
 import java.awt.Frame
 import java.io.File
 import java.util.Properties
 import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.coroutines.resumeWithException
 
 internal enum class ComposeModalPriority { USER, LOSS_PREVENTION }
 
@@ -124,10 +127,17 @@ internal class ComposeFilePicker(
     ): ComposeFileSelection<T> {
         open = true
         val file = try {
-            FileDialog(owner, title, FileDialog.LOAD).run {
-                this.file = pattern
-                isVisible = true
-                this.file?.let { selected -> File(directory, selected) }
+            onNextAwtEvent { onCancel ->
+                FileDialog(owner, title, FileDialog.LOAD).run {
+                    onCancel(::dispose)
+                    try {
+                        this.file = pattern
+                        isVisible = true
+                        this.file?.let { selected -> File(directory, selected) }
+                    } finally {
+                        dispose()
+                    }
+                }
             }
         } finally {
             open = false
@@ -135,6 +145,22 @@ internal class ComposeFilePicker(
         return decodeSelectedFile(file, unsupportedMessage, decode)
     }
 }
+
+// A modal FileDialog starts a nested event loop. Let the Compose input dispatch finish first.
+internal suspend fun <T> onNextAwtEvent(action: (onCancel: (() -> Unit) -> Unit) -> T): T =
+    suspendCancellableCoroutine { continuation ->
+        EventQueue.invokeLater {
+            if (!continuation.isActive) return@invokeLater
+            try {
+                val result = action { cancel ->
+                    continuation.invokeOnCancellation { EventQueue.invokeLater(cancel) }
+                }
+                continuation.resumeWith(Result.success(result))
+            } catch (failure: Exception) {
+                continuation.resumeWithException(failure)
+            }
+        }
+    }
 
 internal suspend fun <T : Any> decodeSelectedFile(
     file: File,

@@ -14,7 +14,7 @@ import io.hsar.mapgenerator.commandgui.MapViewerRenderData
 import io.hsar.mapgenerator.commandgui.MapViewerSettings
 import io.hsar.mapgenerator.commandgui.MapViewerSetupInputs
 import io.hsar.mapgenerator.commandgui.StaticImageLayer
-import io.hsar.mapgenerator.commandgui.korge.ui.MapViewerAppIconExporter
+import io.hsar.mapgenerator.commandgui.MapViewerAppIconExporter
 import io.hsar.mapgenerator.grid.Coord
 import io.hsar.mapgenerator.grid.GridLayerBuilder
 import io.hsar.mapgenerator.grid.ReferenceSystem
@@ -35,7 +35,7 @@ import javax.imageio.ImageIO
 import kotlin.math.roundToInt
 import kotlin.system.exitProcess
 
-@Parameters(commandDescription = "Generates terrain maps and opens the command map viewer.")
+@Parameters(commandDescription = "Generates terrain maps and opens the command map viewer.", separators = "=")
 object LaunchGuiCommand : Command("show-gui") {
     @Parameter(
         names = ["--viewer"],
@@ -43,6 +43,8 @@ object LaunchGuiCommand : Command("show-gui") {
         required = false,
     )
     private var viewer: String = defaultViewerBackendName()
+
+    internal val selectedBackend get() = MapViewerBackend.fromCliName(viewer)
 
     @Parameter(
         names = ["--map"],
@@ -62,7 +64,7 @@ object LaunchGuiCommand : Command("show-gui") {
         val staticLayers = loadStaticImageLayers(staticImagePaths)
         val terrain = configuredTerrainOptions
         featureFlags.startupLogMessage()?.let(logger::info)
-        val selectedBackend = MapViewerBackend.fromCliName(viewer)
+        val selectedBackend = this.selectedBackend
         logger.info("Launching {} viewer backend", selectedBackend.cliName)
 
         MapViewerFrame(

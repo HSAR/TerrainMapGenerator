@@ -14,7 +14,6 @@ import io.hsar.mapgenerator.commandgui.save.OperationSaveJson
 import io.hsar.mapgenerator.commandgui.operation.OPERATION_START_TURN_NAME
 import io.hsar.mapgenerator.commandgui.operation.OperationGeneratedImage
 import io.hsar.mapgenerator.commandgui.operation.OperationTimelineEntries
-import korlibs.io.lang.use
 import org.apache.batik.ext.awt.image.GraphicsUtil.createGraphics
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.closeTo

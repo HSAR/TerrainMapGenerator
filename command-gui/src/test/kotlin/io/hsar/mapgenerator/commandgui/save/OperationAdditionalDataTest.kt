@@ -4,14 +4,11 @@ import io.hsar.mapgenerator.commandgui.MapCoordinate
 import io.hsar.mapgenerator.commandgui.MapViewerTool
 import io.hsar.mapgenerator.commandgui.MapViewerWorkspaceMode
 import io.hsar.mapgenerator.commandgui.ViewerPoint
-import io.hsar.mapgenerator.commandgui.korge.interaction.MapPlacedObjectId
-import io.hsar.mapgenerator.commandgui.korge.persistence.LegacyOperationAdditionalData
-import io.hsar.mapgenerator.commandgui.korge.persistence.TacticalFireKey
-import io.hsar.mapgenerator.commandgui.korge.persistence.TacticalFireUsage
-import io.hsar.mapgenerator.commandgui.korge.ui.MapViewerDialogBounds
-import io.hsar.mapgenerator.commandgui.korge.ui.MapViewerPersistedDialog
 import io.hsar.mapgenerator.commandgui.operation.OperationEditorBounds
 import io.hsar.mapgenerator.commandgui.operation.OperationEcmActivation
+import io.hsar.mapgenerator.commandgui.operation.OperationTacticalFireKey
+import io.hsar.mapgenerator.commandgui.operation.OperationTacticalFireUsage
+import io.hsar.mapgenerator.commandgui.operation.OperationTacticalFirePersistence
 import io.hsar.mapgenerator.commandgui.operation.OperationEditorDraft
 import io.hsar.mapgenerator.commandgui.operation.OperationEditorId
 import io.hsar.mapgenerator.commandgui.operation.OperationEditorKind
@@ -31,7 +28,6 @@ import io.hsar.mapgenerator.commandgui.operation.OperationUnit
 import io.hsar.mapgenerator.commandgui.operation.OperationUnitTemplateId
 import io.hsar.mapgenerator.commandgui.operation.OperationWorkspaceState
 import io.hsar.mapgenerator.commandgui.operation.editorState
-import korlibs.io.lang.toByteArray
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.equalTo
 import org.junit.jupiter.api.Test
@@ -117,27 +113,31 @@ class OperationAdditionalDataTest {
     @Test
     fun `ECM activations round trip and clear before the next turn`() {
         val unit = OperationObjectId(UUID.fromString("00000000-0000-0000-0000-000000000004"))
-        val data = LegacyOperationAdditionalData.fromJson(null)
+        val data = OperationAdditionalData.fromJson(null)
+        val ecm = EcmPersistence.fromRoot(data.root)
         val activation = OperationEcmActivation(3, unit, setOf("ecm-1"), 30.0, 6.0, 20.0, 1)
-        data.ecm.add(activation)
+        ecm.add(activation)
+        ecm.toJson()
 
-        val restored = LegacyOperationAdditionalData.fromJson(data.toJsonOrNull())
+        val restored = EcmPersistence.fromRoot(OperationAdditionalData.fromJson(data.toJsonOrNull()).root)
 
-        assertThat(restored.ecm.forTurn(3), equalTo(listOf(activation)))
-        restored.ecm.clearBefore(4)
-        assertThat(restored.ecm.forTurn(3), equalTo(emptyList()))
+        assertThat(restored.forTurn(3), equalTo(listOf(activation)))
+        restored.clearBefore(4)
+        assertThat(restored.forTurn(3), equalTo(emptyList()))
     }
 
     @Test
     fun `tactical fire usage is included in the additional-data save payload`() {
-        val unit = MapPlacedObjectId(UUID.fromString("00000000-0000-0000-0000-000000000003"))
-        val data = LegacyOperationAdditionalData.fromJson(null)
-        val key = TacticalFireKey(4, unit)
-        data.tacticalFire.replace(key, TacticalFireUsage(setOf("beam-1"), 1))
+        val data = OperationAdditionalData.fromJson(null)
+        val tacticalFire = OperationTacticalFirePersistence.fromRoot(data.root)
+        val key = OperationTacticalFireKey(4, OperationObjectId(UUID(0, 3)))
+        val usage = OperationTacticalFireUsage(setOf("beam-1"), 1)
 
-        val restored = LegacyOperationAdditionalData.fromJson(data.toJsonOrNull())
+        tacticalFire.replace(key, usage)
+        tacticalFire.toJson()
+        val restored = OperationTacticalFirePersistence.fromJson(data.toJsonOrNull())
 
-        assertThat(restored.tacticalFire.usage(key), equalTo(TacticalFireUsage(setOf("beam-1"), 1)))
+        assertThat(restored.usage(key), equalTo(usage))
     }
 
     @Test

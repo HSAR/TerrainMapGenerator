@@ -7,7 +7,6 @@ import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import io.hsar.mapgenerator.commandgui.CustomPropertyJson
 import io.hsar.mapgenerator.commandgui.MapCoordinate
 import io.hsar.mapgenerator.commandgui.MapViewerLedgerEntryKind
-import korlibs.io.util.buildList
 import java.util.*
 
 internal data class OperationPatch(val forward: Map<String, JsonNode?>, val backward: Map<String, JsonNode?>)

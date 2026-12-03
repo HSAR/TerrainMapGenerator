@@ -1,4 +1,4 @@
-package io.hsar.mapgenerator.commandgui.save
+package io.hsar.mapgenerator.commandgui.korge.persistence
 
 import io.hsar.mapgenerator.commandgui.korge.interaction.MapPlacedObjectId
 import io.hsar.mapgenerator.commandgui.korge.persistence.TacticalFireKey

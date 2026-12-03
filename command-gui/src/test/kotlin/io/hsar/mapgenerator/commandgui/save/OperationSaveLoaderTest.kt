@@ -4,10 +4,7 @@ import io.hsar.mapgenerator.commandgui.MapLayer
 import io.hsar.mapgenerator.commandgui.MapViewerLoadLimits
 import io.hsar.mapgenerator.grid.EpsilonCoord
 import io.hsar.mapgenerator.grid.ReferenceSystem
-import korlibs.io.lang.toByteArray
-import korlibs.io.lang.use
 import org.hamcrest.MatcherAssert.assertThat
-import org.hamcrest.Matchers.closeTo
 import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.equalTo
 import org.junit.jupiter.api.Test
@@ -137,7 +134,7 @@ class OperationSaveLoaderTest {
     }
 
     @Test
-    fun `missing camera falls back to fitted startup viewport`() {
+    fun `version five archive may omit the camera`() {
         val mapImage = BufferedImage(800, 600, BufferedImage.TYPE_INT_RGB)
         val mapPath = tempDir.resolve("map.png")
         ImageIO.write(mapImage, "png", mapPath.toFile())
@@ -173,20 +170,6 @@ class OperationSaveLoaderTest {
 
         val loaded = OperationSaveLoader().load(savePath)
         assertThat(loaded.camera, equalTo(null))
-        val fallback = io.hsar.mapgenerator.commandgui.korge.interaction.CameraViewport.centeredOnMap(
-            geometry = io.hsar.mapgenerator.commandgui.geometryFor(loaded.mapImage),
-            mapWidth = loaded.settings.width,
-            mapHeight = loaded.settings.height,
-            viewportWidth = loaded.settings.width,
-            viewportHeight = loaded.settings.height,
-            zoom = io.hsar.mapgenerator.commandgui.korge.interaction.CameraViewport.fitZoomToViewport(
-                mapWidth = loaded.settings.width,
-                mapHeight = loaded.settings.height,
-                viewportWidth = loaded.settings.width,
-                viewportHeight = loaded.settings.height,
-            ),
-        )
-        assertThat(fallback.zoom, closeTo(0.95, 0.0001))
     }
 
     @Test

@@ -22,6 +22,25 @@ class MainTest {
     }
 
     @Test
+    fun `show gui parses both documented and space separated viewer options`() {
+        fun parse(vararg options: String) {
+            JCommander.newBuilder()
+                .addCommand(LaunchGuiCommand.name, LaunchGuiCommand)
+                .build()
+                .parse("show-gui", *options)
+        }
+
+        try {
+            parse("--viewer=korge")
+            assertThat(LaunchGuiCommand.selectedBackend, equalTo(MapViewerBackend.KORGE))
+            parse("--viewer", "compose")
+            assertThat(LaunchGuiCommand.selectedBackend, equalTo(MapViewerBackend.COMPOSE))
+        } finally {
+            parse("--viewer", defaultViewerBackendName())
+        }
+    }
+
+    @Test
     fun `available commands include the GUI launcher`() {
         val commandNames = availableCommands().map { it.name }
 

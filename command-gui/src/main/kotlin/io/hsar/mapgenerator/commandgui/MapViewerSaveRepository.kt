@@ -13,7 +13,6 @@ import io.hsar.mapgenerator.commandgui.save.OperationSaveLoader
 import io.hsar.mapgenerator.commandgui.save.OperationSaveRequest
 import io.hsar.mapgenerator.commandgui.save.OperationSaveWriter
 import io.hsar.mapgenerator.commandgui.save.OperationToolStorage
-import korlibs.io.lang.use
 import java.awt.image.BufferedImage
 import java.nio.file.Files
 import java.nio.file.Path

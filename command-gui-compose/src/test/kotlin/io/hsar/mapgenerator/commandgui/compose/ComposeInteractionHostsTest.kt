@@ -1,12 +1,17 @@
 package io.hsar.mapgenerator.commandgui.compose
 
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.equalTo
 import org.hamcrest.Matchers.instanceOf
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import java.awt.EventQueue
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CancellationException
@@ -15,6 +20,20 @@ import javax.imageio.ImageIO
 class ComposeInteractionHostsTest {
     @TempDir
     lateinit var tempDir: Path
+
+    @Test
+    fun `modal picker action runs after the current AWT input event`() = runBlocking {
+        val observed = CompletableDeferred<Pair<Boolean, Boolean>>()
+        EventQueue.invokeLater {
+            var inputEventFinished = false
+            launch(start = CoroutineStart.UNDISPATCHED) {
+                observed.complete(onNextAwtEvent { EventQueue.isDispatchThread() to inputEventFinished })
+            }
+            inputEventFinished = true
+        }
+
+        assertThat(withTimeout(5_000) { observed.await() }, equalTo(true to true))
+    }
 
     @Test
     fun `loss prevention modal pre-empts user requests and distinct requests retain FIFO order`() {

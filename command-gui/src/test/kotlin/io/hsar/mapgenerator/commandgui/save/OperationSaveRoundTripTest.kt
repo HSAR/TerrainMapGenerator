@@ -1,48 +1,14 @@
 package io.hsar.mapgenerator.commandgui.save
 
 import io.hsar.mapgenerator.commandgui.AssetSource
+import io.hsar.mapgenerator.commandgui.MapCoordinate
+import io.hsar.mapgenerator.commandgui.MapViewerLedgerEntryKind
 import io.hsar.mapgenerator.commandgui.MapViewerSavedCamera
 import io.hsar.mapgenerator.commandgui.MapViewerSettings
-import io.hsar.mapgenerator.commandgui.geometryFor
-import io.hsar.mapgenerator.commandgui.korge.adapter.toLegacyEntries
-import io.hsar.mapgenerator.commandgui.korge.adapter.toOperationTimeline
-import io.hsar.mapgenerator.commandgui.korge.adapter.toSavedCamera
-import io.hsar.mapgenerator.commandgui.korge.drawing.MapDrawingPoint
-import io.hsar.mapgenerator.commandgui.korge.drawing.OvalDrawing
-import io.hsar.mapgenerator.commandgui.korge.interaction.AddTurnLedgerEntry
-import io.hsar.mapgenerator.commandgui.korge.interaction.BatchLedgerEntry
-import io.hsar.mapgenerator.commandgui.korge.interaction.CameraViewport
-import io.hsar.mapgenerator.commandgui.korge.interaction.CreateNoteAction
-import io.hsar.mapgenerator.commandgui.korge.interaction.CreateObjectAction
-import io.hsar.mapgenerator.commandgui.korge.interaction.CreateUnitTemplateAction
-import io.hsar.mapgenerator.commandgui.korge.interaction.DeleteNoteAction
-import io.hsar.mapgenerator.commandgui.korge.interaction.DeleteObjectAction
-import io.hsar.mapgenerator.commandgui.korge.interaction.DrawingSnapshot
-import io.hsar.mapgenerator.commandgui.korge.interaction.EditNoteAction
-import io.hsar.mapgenerator.commandgui.korge.interaction.EditObjectAction
-import io.hsar.mapgenerator.commandgui.korge.interaction.EditUnitTemplateAction
-import io.hsar.mapgenerator.commandgui.korge.interaction.LedgerActionDirection
-import io.hsar.mapgenerator.commandgui.korge.interaction.MapCoordinate
-import io.hsar.mapgenerator.commandgui.korge.interaction.MapNoteId
-import io.hsar.mapgenerator.commandgui.korge.interaction.MapNoteSnapshot
-import io.hsar.mapgenerator.commandgui.korge.interaction.MapPlacedObjectId
-import io.hsar.mapgenerator.commandgui.korge.interaction.MapPlacedObjectPatch
-import io.hsar.mapgenerator.commandgui.korge.interaction.MapViewerUnitTemplate
-import io.hsar.mapgenerator.commandgui.korge.interaction.UnitAffiliation
-import io.hsar.mapgenerator.commandgui.korge.interaction.UnitSnapshot
-import io.hsar.mapgenerator.commandgui.korge.interaction.UnitTemplateId
-import io.hsar.mapgenerator.commandgui.korge.interaction.UnitTemplateSnapshot
-import io.hsar.mapgenerator.commandgui.korge.interaction.changeDescription
-import io.hsar.mapgenerator.commandgui.korge.ui.MapViewerIconLoader
 import io.hsar.mapgenerator.commandgui.nextTestUuid
-import io.hsar.mapgenerator.commandgui.operation.OperationGeneratedImage
-import io.hsar.mapgenerator.commandgui.operation.OperationTimeline
+import io.hsar.mapgenerator.commandgui.operation.*
 import io.hsar.mapgenerator.grid.ReferenceSystem
 import io.hsar.mapgenerator.image.Palette
-import korlibs.image.bitmap.Bitmap32
-import korlibs.image.color.RGBA
-import korlibs.io.lang.toByteArray
-import korlibs.io.lang.use
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.equalTo
 import org.junit.jupiter.api.Test
@@ -76,22 +42,23 @@ class OperationSaveRoundTripTest {
             """<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect x="0" y="0" width="8" height="8" fill="red"/></svg>""",
         )
 
-        val unitBitmap = MapViewerIconLoader.load(unitFile.toFile()) ?: error("unit bitmap should load")
-        val unitTemplate = MapViewerUnitTemplate(
-            id = UnitTemplateId(UUID.fromString("00000000-0000-0000-0000-000000000001")),
+        val unitBitmap = fixtureImage(8, 8) { _, _ -> Color.RED.rgb }
+        val unitTemplate = OperationUnitTemplate(
+            id = OperationUnitTemplateId(UUID.fromString("00000000-0000-0000-0000-000000000001")),
             name = "Alpha",
-            bitmap = unitBitmap,
+            image = unitBitmap,
+            index = 0,
             assetSource = AssetSource.fromFile(unitFile.toFile()),
-            affiliation = UnitAffiliation.Neutral,
+            affiliation = OperationUnitAffiliation.NEUTRAL,
         )
-        val createdUnit = UnitSnapshot(
-            id = MapPlacedObjectId(UUID.fromString("00000000-0000-0000-0000-000000000007")),
+        val createdUnit = OperationUnit(
+            id = OperationObjectId(UUID.fromString("00000000-0000-0000-0000-000000000007")),
             unitTemplateId = unitTemplate.id,
-            template = unitTemplate,
+            affiliation = unitTemplate.affiliation,
             instanceName = "Alpha 1",
             destroyed = false,
             facingDegrees = null,
-            mapCoordinate = MapCoordinate(0.25, 0.75),
+            coordinate = MapCoordinate(0.25, 0.75),
             normalizedWidth = 0.08,
             normalizedHeight = 0.08,
         )
@@ -99,21 +66,21 @@ class OperationSaveRoundTripTest {
             instanceName = "Alpha 2",
             destroyed = true,
             facingDegrees = 135,
-            mapCoordinate = MapCoordinate(0.5, 0.4),
+            coordinate = MapCoordinate(0.5, 0.4),
         )
-        val createdDrawing = DrawingSnapshot(
-            id = MapPlacedObjectId(UUID.fromString("00000000-0000-0000-0000-000000000009")),
-            drawing = OvalDrawing(
-                center = MapDrawingPoint(0.3, 0.4),
+        val createdDrawing = OperationDrawingObject(
+            id = OperationObjectId(UUID.fromString("00000000-0000-0000-0000-000000000009")),
+            drawing = OperationOvalDrawing(
+                centre = OperationDrawingPoint(0.3, 0.4),
                 xRadius = 0.2,
                 yRadius = 0.2,
                 rotationDegrees = 25.0,
-                color = java.awt.Color.RED,
+                colour = OperationArgb(Color.RED.rgb),
             ),
             customProperties = mapOf("displayName" to "Survey zone"),
         )
-        val createdNote = MapNoteSnapshot(
-            id = MapNoteId(UUID.fromString("00000000-0000-0000-0000-0000000000a1")),
+        val createdNote = OperationNote(
+            id = OperationNoteId(UUID.fromString("00000000-0000-0000-0000-0000000000a1")),
             title = "Contact",
             body = "Initial note body",
             referencedObjectIds = listOf(createdUnit.id, createdDrawing.id),
@@ -124,14 +91,14 @@ class OperationSaveRoundTripTest {
             referencedObjectIds = listOf(createdUnit.id),
         )
         val ledger = listOf(
-            CreateUnitTemplateAction(UnitTemplateSnapshot(unitTemplate.id, unitTemplate, 0)),
-            CreateObjectAction(createdUnit),
-            EditObjectAction.fromSnapshots(createdUnit, movedUnit),
-            CreateObjectAction(createdDrawing),
-            DeleteObjectAction(createdDrawing),
-            CreateNoteAction(createdNote),
-            EditNoteAction.fromSnapshots(createdNote, editedNote),
-            DeleteNoteAction(editedNote),
+            templateChange(after = unitTemplate),
+            objectChange(after = createdUnit),
+            objectChange(createdUnit, movedUnit),
+            objectChange(after = createdDrawing),
+            objectChange(before = createdDrawing),
+            noteChange(after = createdNote),
+            noteChange(createdNote, editedNote),
+            noteChange(before = editedNote),
         )
 
         val writer = OperationSaveWriter(uuidGenerator = ::nextTestUuid)
@@ -140,7 +107,7 @@ class OperationSaveRoundTripTest {
                 operationId = operationId,
                 mapImage = mapImage,
                 mapSource = AssetSource.fromFile(mapFile.toFile()),
-                timeline = ledger.toOperationTimeline(),
+                timeline = ledger.toTimeline(),
                 additionalDataJson = additionalData,
             ),
             tempDir.resolve("first.oct.zip"),
@@ -148,12 +115,12 @@ class OperationSaveRoundTripTest {
 
         val loaded = OperationSaveLoader().load(firstSave)
         assertThat(
-            loaded.ledgerEntries.filterIsInstance<CreateUnitTemplateAction>().single().snapshot.template.affiliation,
-            equalTo(UnitAffiliation.Neutral),
+            loaded.timeline.contentAt().unitTemplates.single().affiliation,
+            equalTo(OperationUnitAffiliation.NEUTRAL),
         )
         assertThat(
-            loaded.ledgerEntries.filterIsInstance<EditObjectAction>().single().changeDescription(LedgerActionDirection.Redo) { movedUnit },
-            equalTo("unit Alpha 2 (Alpha): renamed to Alpha 2, marked destroyed, facing 135°, moved to (0.5, 0.4)"),
+            loaded.timeline.contentAt().objects.single(),
+            equalTo(movedUnit.copy(affiliation = OperationUnitAffiliation.NEUTRAL)),
         )
         val secondSave = writer.write(
             request(
@@ -221,12 +188,13 @@ class OperationSaveRoundTripTest {
             extension = "png",
             mediaType = "image/png",
         )
-        val template = MapViewerUnitTemplate(
-            id = UnitTemplateId(UUID.fromString("00000000-0000-0000-0000-000000000011")),
+        val template = OperationUnitTemplate(
+            id = OperationUnitTemplateId(UUID.fromString("00000000-0000-0000-0000-000000000011")),
             name = "Alpha",
-            bitmap = Bitmap32(2, 1) { x, _ ->
-                if (x == 0) RGBA(255, 0, 0, 255) else RGBA(0, 0, 255, 255)
+            image = fixtureImage(2, 1) { x, _ ->
+                if (x == 0) Color.RED.rgb else Color.BLUE.rgb
             },
+            index = 0,
             assetSource = iconSource,
         )
 
@@ -235,15 +203,15 @@ class OperationSaveRoundTripTest {
                 operationId = operationId,
                 mapImage = BufferedImage(64, 64, BufferedImage.TYPE_INT_RGB),
                 mapSource = null,
-                timeline = listOf(CreateUnitTemplateAction(UnitTemplateSnapshot(template.id, template, 0))).toOperationTimeline(),
+                timeline = listOf(templateChange(after = template)).toTimeline(),
             ),
             tempDir.resolve("first-icon-save.oct.zip"),
         )
 
         val firstLoaded = OperationSaveLoader().load(firstSave)
-        val firstTemplate = firstLoaded.ledgerEntries.filterIsInstance<CreateUnitTemplateAction>().single().snapshot.template
-        assertThat(firstTemplate.bitmap.getRgba(0, 0), equalTo(RGBA(255, 0, 0, 255)))
-        assertThat(firstTemplate.bitmap.getRgba(1, 0), equalTo(RGBA(0, 0, 255, 255)))
+        val firstTemplate = firstLoaded.timeline.contentAt().unitTemplates.single()
+        assertThat(firstTemplate.image.getRGB(0, 0), equalTo(Color.RED.rgb))
+        assertThat(firstTemplate.image.getRGB(1, 0), equalTo(Color.BLUE.rgb))
 
         val secondSave = OperationSaveWriter(uuidGenerator = ::nextTestUuid).write(
             request(
@@ -261,28 +229,29 @@ class OperationSaveRoundTripTest {
         )
 
         val secondLoaded = OperationSaveLoader().load(secondSave)
-        val secondTemplate = secondLoaded.ledgerEntries.filterIsInstance<CreateUnitTemplateAction>().single().snapshot.template
-        assertThat(secondTemplate.bitmap.getRgba(0, 0), equalTo(RGBA(255, 0, 0, 255)))
-        assertThat(secondTemplate.bitmap.getRgba(1, 0), equalTo(RGBA(0, 0, 255, 255)))
+        val secondTemplate = secondLoaded.timeline.contentAt().unitTemplates.single()
+        assertThat(secondTemplate.image.getRGB(0, 0), equalTo(Color.RED.rgb))
+        assertThat(secondTemplate.image.getRGB(1, 0), equalTo(Color.BLUE.rgb))
     }
 
     @Test
     fun `unit and unit template custom properties save load and save again as flat fields`() {
         val operationId = UUID.fromString("00000000-0000-0000-0000-0000000000d4")
-        val template = MapViewerUnitTemplate(
-            id = UnitTemplateId(UUID.fromString("00000000-0000-0000-0000-000000000030")),
+        val template = OperationUnitTemplate(
+            id = OperationUnitTemplateId(UUID.fromString("00000000-0000-0000-0000-000000000030")),
             name = "Recon",
-            bitmap = Bitmap32(4, 4) { _, _ -> RGBA(0, 255, 0, 255) },
+            image = fixtureImage(4, 4) { _, _ -> Color.GREEN.rgb },
+            index = 0,
             customProperties = mapOf("role" to "screen", "echelon" to "platoon"),
         )
-        val unit = UnitSnapshot(
-            id = MapPlacedObjectId(UUID.fromString("00000000-0000-0000-0000-000000000031")),
+        val unit = OperationUnit(
+            id = OperationObjectId(UUID.fromString("00000000-0000-0000-0000-000000000031")),
             unitTemplateId = template.id,
-            template = template,
+            affiliation = template.affiliation,
             instanceName = "Recon 1",
             destroyed = false,
             facingDegrees = null,
-            mapCoordinate = MapCoordinate(0.25, 0.75),
+            coordinate = MapCoordinate(0.25, 0.75),
             normalizedWidth = 0.08,
             normalizedHeight = 0.08,
             customProperties = mapOf("callsign" to "R1", "morale" to "steady"),
@@ -294,9 +263,9 @@ class OperationSaveRoundTripTest {
                 mapImage = BufferedImage(64, 64, BufferedImage.TYPE_INT_RGB),
                 mapSource = null,
                 timeline = listOf(
-                    CreateUnitTemplateAction(UnitTemplateSnapshot(template.id, template, 0)),
-                    CreateObjectAction(unit),
-                ).toOperationTimeline(),
+                    templateChange(after = template),
+                    objectChange(after = unit),
+                ).toTimeline(),
             ),
             tempDir.resolve("custom-properties-first.oct.zip"),
         )
@@ -304,11 +273,11 @@ class OperationSaveRoundTripTest {
         assertFlatCustomProperties(firstSave)
         val loaded = OperationSaveLoader().load(firstSave)
         assertThat(
-            loaded.ledgerEntries.filterIsInstance<CreateUnitTemplateAction>().single().snapshot.template.customProperties,
+            loaded.timeline.contentAt().unitTemplates.single().customProperties,
             equalTo(template.customProperties),
         )
         assertThat(
-            (loaded.ledgerEntries.filterIsInstance<CreateObjectAction>().single().snapshot as UnitSnapshot).customProperties,
+            (loaded.timeline.contentAt().objects.single() as OperationUnit).customProperties,
             equalTo(unit.customProperties),
         )
 
@@ -329,20 +298,21 @@ class OperationSaveRoundTripTest {
     @Test
     fun `unit affiliation saves and loads through the save file`() {
         val operationId = UUID.fromString("00000000-0000-0000-0000-0000000000d5")
-        val template = MapViewerUnitTemplate(
-            id = UnitTemplateId(UUID.fromString("00000000-0000-0000-0000-000000000033")),
+        val template = OperationUnitTemplate(
+            id = OperationUnitTemplateId(UUID.fromString("00000000-0000-0000-0000-000000000033")),
             name = "Recon",
-            bitmap = Bitmap32(4, 4) { _, _ -> RGBA(0, 255, 0, 255) },
-            affiliation = UnitAffiliation.Friend,
+            image = fixtureImage(4, 4) { _, _ -> Color.GREEN.rgb },
+            index = 0,
+            affiliation = OperationUnitAffiliation.FRIEND,
         )
-        val unit = UnitSnapshot(
-            id = MapPlacedObjectId(UUID.fromString("00000000-0000-0000-0000-000000000034")),
+        val unit = OperationUnit(
+            id = OperationObjectId(UUID.fromString("00000000-0000-0000-0000-000000000034")),
             unitTemplateId = template.id,
-            template = template.copy(affiliation = UnitAffiliation.Hostile),
+            affiliation = OperationUnitAffiliation.HOSTILE,
             instanceName = "Recon 1",
             destroyed = false,
             facingDegrees = null,
-            mapCoordinate = MapCoordinate(0.25, 0.75),
+            coordinate = MapCoordinate(0.25, 0.75),
             normalizedWidth = 0.08,
             normalizedHeight = 0.08,
         )
@@ -353,40 +323,41 @@ class OperationSaveRoundTripTest {
                 mapImage = BufferedImage(64, 64, BufferedImage.TYPE_INT_RGB),
                 mapSource = null,
                 timeline = listOf(
-                    CreateUnitTemplateAction(UnitTemplateSnapshot(template.id, template, 0)),
-                    CreateObjectAction(unit),
-                ).toOperationTimeline(),
+                    templateChange(after = template),
+                    objectChange(after = unit),
+                ).toTimeline(),
             ),
             tempDir.resolve("unit-affiliation-save.oct.zip"),
         )
 
         val loaded = OperationSaveLoader().load(savePath)
-        val loadedUnit = loaded.ledgerEntries.filterIsInstance<CreateObjectAction>().single().snapshot as UnitSnapshot
+        val loadedUnit = (loaded.timeline.contentAt().objects.single() as OperationUnit)
 
-        assertThat(loadedUnit.template.affiliation, equalTo(UnitAffiliation.Hostile))
+        assertThat(loadedUnit.affiliation, equalTo(OperationUnitAffiliation.HOSTILE))
     }
 
     @Test
     fun `unit affiliation edits in ledger replay to the latest affiliation after load`() {
         val operationId = UUID.fromString("00000000-0000-0000-0000-0000000000d6")
-        val template = MapViewerUnitTemplate(
-            id = UnitTemplateId(UUID.fromString("00000000-0000-0000-0000-000000000035")),
+        val template = OperationUnitTemplate(
+            id = OperationUnitTemplateId(UUID.fromString("00000000-0000-0000-0000-000000000035")),
             name = "Recon",
-            bitmap = Bitmap32(4, 4) { _, _ -> RGBA(0, 255, 0, 255) },
-            affiliation = UnitAffiliation.Friend,
+            image = fixtureImage(4, 4) { _, _ -> Color.GREEN.rgb },
+            index = 0,
+            affiliation = OperationUnitAffiliation.FRIEND,
         )
-        val created = UnitSnapshot(
-            id = MapPlacedObjectId(UUID.fromString("00000000-0000-0000-0000-000000000036")),
+        val created = OperationUnit(
+            id = OperationObjectId(UUID.fromString("00000000-0000-0000-0000-000000000036")),
             unitTemplateId = template.id,
-            template = template,
+            affiliation = template.affiliation,
             instanceName = "Recon 1",
             destroyed = false,
             facingDegrees = null,
-            mapCoordinate = MapCoordinate(0.25, 0.75),
+            coordinate = MapCoordinate(0.25, 0.75),
             normalizedWidth = 0.08,
             normalizedHeight = 0.08,
         )
-        val edited = created.copy(template = created.template.copy(affiliation = UnitAffiliation.Hostile))
+        val edited = created.copy(affiliation = OperationUnitAffiliation.HOSTILE)
 
         val savePath = OperationSaveWriter(uuidGenerator = ::nextTestUuid).write(
             request(
@@ -394,26 +365,21 @@ class OperationSaveRoundTripTest {
                 mapImage = BufferedImage(64, 64, BufferedImage.TYPE_INT_RGB),
                 mapSource = null,
                 timeline = listOf(
-                    CreateUnitTemplateAction(UnitTemplateSnapshot(template.id, template, 0)),
-                    CreateObjectAction(created),
-                    EditObjectAction(
-                        objectId = created.id,
-                        forward = MapPlacedObjectPatch.diff(created, edited),
-                        backward = MapPlacedObjectPatch.diff(edited, created),
-                    ),
-                ).toOperationTimeline(),
+                    templateChange(after = template),
+                    objectChange(after = created),
+                    objectChange(created, edited),
+                ).toTimeline(),
             ),
             tempDir.resolve("unit-affiliation-edit-save.oct.zip"),
         )
 
         val loaded = OperationSaveLoader().load(savePath)
-        val replayed = io.hsar.mapgenerator.commandgui.korge.interaction.LedgerReplay.replay(loaded.ledgerEntries)
-        val replayedUnit = replayed.objects.single() as UnitSnapshot
+        val replayedUnit = loaded.timeline.contentAt().objects.single() as OperationUnit
 
-        assertThat(replayedUnit.template.affiliation, equalTo(UnitAffiliation.Hostile))
+        assertThat(replayedUnit.affiliation, equalTo(OperationUnitAffiliation.HOSTILE))
         assertThat(
-            loaded.ledgerEntries.filterIsInstance<EditObjectAction>().single().changeDescription(LedgerActionDirection.Redo) { edited },
-            equalTo("unit Recon 1 (Recon): affiliation set to hostile"),
+            loaded.timeline.entries.last().changeSet.objects.single().after,
+            equalTo(edited),
         )
     }
 
@@ -489,17 +455,19 @@ class OperationSaveRoundTripTest {
             extension = "png",
             mediaType = "image/png",
         )
-        val bitmap = Bitmap32(2, 2) { _, _ -> RGBA(255, 0, 0, 255) }
-        val alpha = MapViewerUnitTemplate(
-            id = UnitTemplateId(UUID.fromString("00000000-0000-0000-0000-000000000001")),
+        val image = fixtureImage(2, 2) { _, _ -> Color.RED.rgb }
+        val alpha = OperationUnitTemplate(
+            id = OperationUnitTemplateId(UUID.fromString("00000000-0000-0000-0000-000000000001")),
             name = "Alpha",
-            bitmap = bitmap,
+            image = image,
+            index = 0,
             assetSource = iconSource,
         )
-        val bravo = MapViewerUnitTemplate(
-            id = UnitTemplateId(UUID.fromString("00000000-0000-0000-0000-000000000002")),
+        val bravo = OperationUnitTemplate(
+            id = OperationUnitTemplateId(UUID.fromString("00000000-0000-0000-0000-000000000002")),
             name = "Bravo",
-            bitmap = bitmap,
+            image = image,
+            index = 0,
             assetSource = iconSource,
         )
 
@@ -508,21 +476,19 @@ class OperationSaveRoundTripTest {
                 operationId = operationId,
                 mapImage = BufferedImage(64, 64, BufferedImage.TYPE_INT_RGB),
                 mapSource = null,
-                ledgerEntries = listOf(
-                    CreateUnitTemplateAction(UnitTemplateSnapshot(alpha.id, alpha, 0)),
-                    CreateUnitTemplateAction(UnitTemplateSnapshot(bravo.id, bravo, 1)),
-                ),
+                timeline = listOf(
+                    templateChange(after = alpha),
+                    templateChange(after = bravo.copy(index = 1)),
+                ).toTimeline(),
             ),
             tempDir.resolve("shared-icon-save.oct.zip"),
         )
 
         val loaded = OperationSaveLoader().load(savePath)
-        val loadedNames = loaded.ledgerEntries
-            .filterIsInstance<CreateUnitTemplateAction>()
-            .map { it.snapshot.template.name }
+        val loadedNames = loaded.timeline.contentAt().unitTemplates.map { it.name }
 
         assertThat(loadedNames, equalTo(listOf("Alpha", "Bravo")))
-        assertThat(loaded.ledgerEntries.filterIsInstance<CreateUnitTemplateAction>().size, equalTo(2))
+        assertThat(loaded.timeline.contentAt().unitTemplates.size, equalTo(2))
     }
 
     @Test
@@ -540,16 +506,18 @@ class OperationSaveRoundTripTest {
             extension = "png",
             mediaType = "image/png",
         )
-        val alpha = MapViewerUnitTemplate(
-            id = UnitTemplateId(UUID.fromString("00000000-0000-0000-0000-000000000003")),
+        val alpha = OperationUnitTemplate(
+            id = OperationUnitTemplateId(UUID.fromString("00000000-0000-0000-0000-000000000003")),
             name = "Alpha",
-            bitmap = Bitmap32(2, 2) { x, _ -> if (x == 0) RGBA(255, 0, 0, 255) else RGBA(255, 255, 0, 255) },
+            image = fixtureImage(2, 2) { x, _ -> if (x == 0) Color.RED.rgb else Color.YELLOW.rgb },
+            index = 0,
             assetSource = firstSource,
         )
-        val bravo = MapViewerUnitTemplate(
-            id = UnitTemplateId(UUID.fromString("00000000-0000-0000-0000-000000000004")),
+        val bravo = OperationUnitTemplate(
+            id = OperationUnitTemplateId(UUID.fromString("00000000-0000-0000-0000-000000000004")),
             name = "Bravo",
-            bitmap = Bitmap32(2, 2) { x, _ -> if (x == 0) RGBA(0, 0, 255, 255) else RGBA(0, 255, 0, 255) },
+            image = fixtureImage(2, 2) { x, _ -> if (x == 0) Color.BLUE.rgb else Color.GREEN.rgb },
+            index = 0,
             assetSource = secondSource,
         )
 
@@ -558,10 +526,10 @@ class OperationSaveRoundTripTest {
                 operationId = operationId,
                 mapImage = BufferedImage(64, 64, BufferedImage.TYPE_INT_RGB),
                 mapSource = null,
-                ledgerEntries = listOf(
-                    CreateUnitTemplateAction(UnitTemplateSnapshot(alpha.id, alpha, 0)),
-                    CreateUnitTemplateAction(UnitTemplateSnapshot(bravo.id, bravo, 1)),
-                ),
+                timeline = listOf(
+                    templateChange(after = alpha),
+                    templateChange(after = bravo.copy(index = 1)),
+                ).toTimeline(),
             ),
             tempDir.resolve("distinct-icons-first.oct.zip"),
         )
@@ -577,7 +545,7 @@ class OperationSaveRoundTripTest {
                 settings = loaded.settings,
                 mapImage = loaded.mapImage,
                 mapSource = null,
-                ledgerEntries = loaded.ledgerEntries,
+                timeline = loaded.timeline,
             ),
             tempDir.resolve("distinct-icons-second.oct.zip"),
         )
@@ -593,37 +561,32 @@ class OperationSaveRoundTripTest {
     @Test
     fun `edit unit template entries round trip through the save file`() {
         val operationId = UUID.fromString("00000000-0000-0000-0000-0000000000d0")
-        val bitmap = Bitmap32(4, 4) { _, _ -> RGBA(255, 0, 0, 255) }
-        val template = MapViewerUnitTemplate(
-            id = UnitTemplateId(UUID.fromString("00000000-0000-0000-0000-000000000020")),
+        val image = fixtureImage(4, 4) { _, _ -> Color.RED.rgb }
+        val template = OperationUnitTemplate(
+            id = OperationUnitTemplateId(UUID.fromString("00000000-0000-0000-0000-000000000020")),
             name = "SP",
-            bitmap = bitmap,
+            image = image,
+            index = 0,
             assetSource = AssetSource(
                 path = tempDir.resolve("template.png").toString(),
                 originalFilename = "template.png",
                 extension = "png",
                 mediaType = "image/png",
             ),
-            affiliation = UnitAffiliation.Hostile,
+            affiliation = OperationUnitAffiliation.HOSTILE,
         )
-        val before = UnitTemplateSnapshot(template.id, template, 0)
-        val after = before.copy(template = before.template.copy(name = "S", affiliation = UnitAffiliation.Unknown))
+        val before = template
+        val after = before.copy(name = "S", affiliation = OperationUnitAffiliation.UNKNOWN)
 
         val savePath = OperationSaveWriter(uuidGenerator = ::nextTestUuid).write(
             request(
                 operationId = operationId,
                 mapImage = BufferedImage(64, 64, BufferedImage.TYPE_INT_RGB),
                 mapSource = null,
-                ledgerEntries = listOf(
-                    CreateUnitTemplateAction(before),
-                    EditUnitTemplateAction(
-                        id = before.id,
-                        forward = mapOf("name" to com.fasterxml.jackson.databind.node.TextNode("S")),
-                        backward = mapOf("name" to com.fasterxml.jackson.databind.node.TextNode("SP")),
-                        beforeSnapshot = before,
-                        afterSnapshot = after,
-                    ),
-                ),
+                timeline = listOf(
+                    templateChange(after = before),
+                    templateChange(before, after),
+                ).toTimeline(),
             ),
             tempDir.resolve("edit-template-save.oct.zip"),
         )
@@ -632,10 +595,10 @@ class OperationSaveRoundTripTest {
         assertThat(reread.ledger.entries[1] is EditUnitTemplateEntrySaveDto, equalTo(true))
 
         val loaded = OperationSaveLoader().load(savePath)
-        val edit = loaded.ledgerEntries.filterIsInstance<EditUnitTemplateAction>().single()
-        assertThat(edit.id, equalTo(before.id))
-        assertThat(edit.afterSnapshot?.template?.name, equalTo("S"))
-        assertThat(edit.afterSnapshot?.template?.affiliation, equalTo(UnitAffiliation.Unknown))
+        val edit = loaded.timeline.entries.last().changeSet.unitTemplates.single()
+        assertThat(edit.before?.id, equalTo(before.id))
+        assertThat(edit.after?.name, equalTo("S"))
+        assertThat(edit.after?.affiliation, equalTo(OperationUnitAffiliation.UNKNOWN))
     }
 
     @Test
@@ -644,19 +607,18 @@ class OperationSaveRoundTripTest {
         val definition = io.hsar.mapgenerator.commandgui.operation.OlympiadDawnShip.parse(
             """{"hull":{"points":1,"rows":1},"armour":[],"systems":[],"mass":10,"class":"Armed Cargo Ship Freighter","name":"Cargo"}""",
         )
-        val template = MapViewerUnitTemplate(
-            id = UnitTemplateId(UUID.fromString("00000000-0000-0000-0000-000000000037")),
+        val template = OperationUnitTemplate(
+            id = OperationUnitTemplateId(UUID.fromString("00000000-0000-0000-0000-000000000037")),
             name = "Cargo",
-            bitmap = Bitmap32(4, 4) { _, _ -> RGBA(255, 0, 0, 255) },
+            image = fixtureImage(4, 4) { _, _ -> Color.RED.rgb },
+            index = 0,
             customProperties = io.hsar.mapgenerator.commandgui.operation.OlympiadDawnShip.importedTemplateProperties(emptyMap(), definition),
         )
-        val before = UnitTemplateSnapshot(template.id, template, 0)
+        val before = template
         val after = before.copy(
-            template = before.template.copy(
-                customProperties = io.hsar.mapgenerator.commandgui.operation.OlympiadDawnShip.importedTemplateProperties(
-                    before.template.customProperties + ("unitClass" to "MV"),
-                    definition,
-                ),
+            customProperties = OlympiadDawnShip.importedTemplateProperties(
+                before.customProperties + ("unitClass" to "MV"),
+                definition,
             ),
         )
 
@@ -665,35 +627,29 @@ class OperationSaveRoundTripTest {
                 operationId = operationId,
                 mapImage = BufferedImage(64, 64, BufferedImage.TYPE_INT_RGB),
                 mapSource = null,
-                ledgerEntries = listOf(
-                    CreateUnitTemplateAction(before),
-                    EditUnitTemplateAction(
-                        id = before.id,
-                        forward = io.hsar.mapgenerator.commandgui.korge.interaction.MapViewerUnitTemplatePatch.diff(before, after).forward,
-                        backward = io.hsar.mapgenerator.commandgui.korge.interaction.MapViewerUnitTemplatePatch.diff(before, after).backward,
-                        beforeSnapshot = before,
-                        afterSnapshot = after,
-                    ),
-                ),
+                timeline = listOf(
+                    templateChange(after = before),
+                    templateChange(before, after),
+                ).toTimeline(),
             ),
             tempDir.resolve("edit-imported-template-unit-class-save.oct.zip"),
         )
 
         val loaded = OperationSaveLoader().load(savePath)
-        val edit = loaded.ledgerEntries.filterIsInstance<EditUnitTemplateAction>().single()
-        assertThat(edit.afterSnapshot?.template?.customProperties?.get("unitClass"), equalTo("MV"))
+        val edit = loaded.timeline.entries.last().changeSet.unitTemplates.single()
+        assertThat(edit.after?.customProperties?.get("unitClass"), equalTo("MV"))
     }
 
     @Test
     fun `drawing colour round trips through the save file`() {
         val operationId = UUID.fromString("00000000-0000-0000-0000-0000000000d1")
-        val drawing = DrawingSnapshot(
-            id = MapPlacedObjectId(UUID.fromString("00000000-0000-0000-0000-000000000021")),
-            drawing = OvalDrawing(
-                center = MapDrawingPoint(0.4, 0.6),
+        val drawing = OperationDrawingObject(
+            id = OperationObjectId(UUID.fromString("00000000-0000-0000-0000-000000000021")),
+            drawing = OperationOvalDrawing(
+                centre = OperationDrawingPoint(0.4, 0.6),
                 xRadius = 0.1,
                 yRadius = 0.1,
-                color = Color.BLUE,
+                colour = OperationArgb(Color.BLUE.rgb),
             ),
         )
 
@@ -702,30 +658,27 @@ class OperationSaveRoundTripTest {
                 operationId = operationId,
                 mapImage = BufferedImage(64, 64, BufferedImage.TYPE_INT_RGB),
                 mapSource = null,
-                ledgerEntries = listOf(CreateObjectAction(drawing)),
+                timeline = OperationTimeline().recordChange(objectChange(after = drawing)),
             ),
             tempDir.resolve("drawing-colour-save.oct.zip"),
         )
 
         val loadedDrawing = OperationSaveLoader().load(savePath)
-            .ledgerEntries
-            .filterIsInstance<CreateObjectAction>()
-            .single()
-            .snapshot as DrawingSnapshot
+            .timeline.contentAt().objects.single() as OperationDrawingObject
 
-        assertThat(loadedDrawing.drawing.color, equalTo(Color.BLUE))
+        assertThat(loadedDrawing.drawing.colour, equalTo(OperationArgb(Color.BLUE.rgb)))
     }
 
     @Test
     fun `batch ledger entries round trip through the save file`() {
         val operationId = UUID.fromString("00000000-0000-0000-0000-0000000000d2")
-        val drawing = DrawingSnapshot(
-            id = MapPlacedObjectId(UUID.fromString("00000000-0000-0000-0000-000000000022")),
-            drawing = OvalDrawing(
-                center = MapDrawingPoint(0.4, 0.6),
+        val drawing = OperationDrawingObject(
+            id = OperationObjectId(UUID.fromString("00000000-0000-0000-0000-000000000022")),
+            drawing = OperationOvalDrawing(
+                centre = OperationDrawingPoint(0.4, 0.6),
                 xRadius = 0.1,
                 yRadius = 0.1,
-                color = Color.RED,
+                colour = OperationArgb(Color.RED.rgb),
             ),
         )
 
@@ -734,13 +687,15 @@ class OperationSaveRoundTripTest {
                 operationId = operationId,
                 mapImage = BufferedImage(64, 64, BufferedImage.TYPE_INT_RGB),
                 mapSource = null,
-                ledgerEntries = listOf(BatchLedgerEntry(listOf(CreateObjectAction(drawing), DeleteObjectAction(drawing)))),
+                timeline = OperationTimeline().recordChanges(listOf(objectChange(after = drawing), objectChange(before = drawing))),
             ),
             tempDir.resolve("batch-ledger-save.oct.zip"),
         )
 
         assertThat(OperationSaveReader().read(savePath).ledger.entries.single() is BatchLedgerEntrySaveDto, equalTo(true))
-        assertThat(OperationSaveLoader().load(savePath).ledgerEntries.single() is BatchLedgerEntry, equalTo(true))
+        val batch = OperationSaveLoader().load(savePath).timeline.entries.single()
+        assertThat(batch.kind, equalTo(MapViewerLedgerEntryKind.BATCH))
+        assertThat(batch.componentChangeSets, equalTo(listOf(objectChange(after = drawing), objectChange(before = drawing))))
     }
 
     @Test
@@ -754,7 +709,7 @@ class OperationSaveRoundTripTest {
                 operationId = UUID.fromString("00000000-0000-0000-0000-0000000000d3"),
                 mapImage = BufferedImage(64, 64, BufferedImage.TYPE_INT_RGB),
                 mapSource = null,
-                ledgerEntries = listOf(AddTurnLedgerEntry("Turn 3", thumbnailAssetId)),
+                timeline = OperationTimeline().record(OperationTimelineEntries.turn("Turn 3", thumbnailAssetId)),
                 generatedImageAssets = listOf(OperationGeneratedImage(thumbnailAssetId, "turn-thumbnail", thumbnail)),
             ),
             tempDir.resolve("turn-ledger-save.oct.zip"),
@@ -762,12 +717,13 @@ class OperationSaveRoundTripTest {
 
         val entry = OperationSaveReader().read(savePath).ledger.entries.single()
         val loaded = OperationSaveLoader().load(savePath)
-        val loadedEntry = loaded.ledgerEntries.single()
+        val loadedEntry = loaded.timeline.entries.single()
 
         assertThat(entry is AddTurnEntrySaveDto, equalTo(true))
         assertThat((entry as AddTurnEntrySaveDto).name, equalTo("Turn 3"))
         assertThat(entry.thumbnailAssetId, equalTo(thumbnailAssetId))
-        assertThat(loadedEntry, equalTo(AddTurnLedgerEntry("Turn 3", thumbnailAssetId)))
+        assertThat(loadedEntry.turnName, equalTo("Turn 3"))
+        assertThat(loadedEntry.turnThumbnailAssetId, equalTo(thumbnailAssetId))
         assertThat(loaded.generatedImageAssets.single().id, equalTo(thumbnailAssetId))
         ZipFile(savePath.toFile()).use { zip ->
             assertThat(zip.getEntry("assets/$thumbnailAssetId.jpg") != null, equalTo(true))
@@ -787,7 +743,6 @@ class OperationSaveRoundTripTest {
                 operationId = UUID.fromString("00000000-0000-0000-0000-0000000000f4"),
                 mapImage = jpgImage,
                 mapSource = AssetSource.fromFile(jpgFile.toFile()),
-                ledgerEntries = emptyList(),
             ),
             tempDir.resolve("map-jpg-first.oct.zip"),
         )
@@ -799,7 +754,7 @@ class OperationSaveRoundTripTest {
                 operationName = loaded.operationName,
                 mapImage = loaded.mapImage,
                 mapSource = loaded.mapAssetSource,
-                ledgerEntries = loaded.ledgerEntries,
+                timeline = loaded.timeline,
             ),
             tempDir.resolve("map-jpg-second.oct.zip"),
         )
@@ -828,7 +783,6 @@ class OperationSaveRoundTripTest {
                     unitsPerPixel = 20.0,
                     gridColour = Palette.Colours.DARK,
                 ),
-                ledgerEntries = emptyList(),
             ),
             tempDir.resolve("grid-colour-save.oct.zip"),
         )
@@ -845,15 +799,7 @@ class OperationSaveRoundTripTest {
         operationName: String = "Round Trip",
         createdAt: Instant = Instant.parse("2026-06-19T10:00:00Z"),
         updatedAt: Instant = Instant.parse("2026-06-19T10:10:00Z"),
-        camera: MapViewerSavedCamera = CameraViewport(
-            centerX = 480.0,
-            centerY = 270.0,
-            zoom = 1.5,
-            viewportWidth = 1280,
-            viewportHeight = 720,
-            worldWidth = 960,
-            worldHeight = 540,
-        ).toSavedCamera(geometryFor(BufferedImage(960, 540, BufferedImage.TYPE_INT_RGB)), 960, 540),
+        camera: MapViewerSavedCamera = MapViewerSavedCamera(0.5, 0.5, 1.5),
         settings: MapViewerSettings = MapViewerSettings(
             operationName = operationName,
             availableLayers = emptyList(),
@@ -865,8 +811,7 @@ class OperationSaveRoundTripTest {
         ),
         mapImage: BufferedImage,
         mapSource: AssetSource?,
-        ledgerEntries: List<io.hsar.mapgenerator.commandgui.korge.interaction.LedgerEntry> = emptyList(),
-        timeline: OperationTimeline = ledgerEntries.toOperationTimeline(),
+        timeline: OperationTimeline = OperationTimeline(),
         generatedImageAssets: List<OperationGeneratedImage> = emptyList(),
         additionalDataJson: ByteArray? = null,
     ) = OperationSaveRequest(
@@ -903,4 +848,13 @@ class OperationSaveRoundTripTest {
 }
 
 private val LoadedOperation.mapImage get() = renderData.baseImage
-private val LoadedOperation.ledgerEntries get() = timeline.toLegacyEntries()
+private fun List<OperationChangeSet>.toTimeline() = fold(OperationTimeline()) { timeline, change ->
+    if (change.notes.isEmpty()) timeline.recordChange(change)
+    else timeline.record(OperationTimelineEntry(change, MapViewerLedgerEntryKind.NOTE, "Note change"))
+}
+
+private fun objectChange(before: OperationObject? = null, after: OperationObject? = null) =
+    OperationChangeSet(objects = listOf(OperationValueChange(before, after)))
+
+private fun noteChange(before: OperationNote? = null, after: OperationNote? = null) =
+    OperationChangeSet(notes = listOf(OperationValueChange(before, after)))

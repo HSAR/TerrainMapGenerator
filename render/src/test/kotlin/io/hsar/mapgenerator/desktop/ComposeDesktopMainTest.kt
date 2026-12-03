@@ -25,6 +25,17 @@ class ComposeDesktopMainTest {
     }
 
     @Test
+    fun `viewer commands own their lifetime while packaged smoke commands exit after completion`() {
+        val defaultViewer = composeDesktopArguments(emptyArray())
+        val fallback = composeDesktopArguments(arrayOf("show-gui", "--viewer=korge"))
+        val smoke = composeDesktopArguments(arrayOf("portable-smoke", "--target", "test"))
+
+        assertThat(exitsAfterDesktopCommand(defaultViewer), equalTo(false))
+        assertThat(exitsAfterDesktopCommand(fallback), equalTo(false))
+        assertThat(exitsAfterDesktopCommand(smoke), equalTo(true))
+    }
+
+    @Test
     fun `renderer cache receives a default without replacing explicit configuration`() {
         // Arrange
         val defaults = Properties()

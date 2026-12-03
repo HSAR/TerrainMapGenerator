@@ -4,29 +4,10 @@ import io.hsar.mapgenerator.commandgui.AssetSource
 import io.hsar.mapgenerator.commandgui.MapViewerLedgerEntryKind
 import io.hsar.mapgenerator.commandgui.MapViewerSavedCamera
 import io.hsar.mapgenerator.commandgui.MapViewerSettings
-import io.hsar.mapgenerator.commandgui.geometryFor
-import io.hsar.mapgenerator.commandgui.korge.adapter.toOperationTimeline
-import io.hsar.mapgenerator.commandgui.korge.adapter.toSavedCamera
-import io.hsar.mapgenerator.commandgui.korge.interaction.CameraViewport
-import io.hsar.mapgenerator.commandgui.korge.interaction.CreateUnitTemplateAction
-import io.hsar.mapgenerator.commandgui.korge.interaction.MapViewerUnitTemplate
-import io.hsar.mapgenerator.commandgui.korge.interaction.UnitAffiliation
-import io.hsar.mapgenerator.commandgui.korge.interaction.UnitTemplateId
-import io.hsar.mapgenerator.commandgui.korge.interaction.UnitTemplateSnapshot
-import io.hsar.mapgenerator.commandgui.korge.launch.defaultGridConfiguration
 import io.hsar.mapgenerator.commandgui.nextTestUuid
-import io.hsar.mapgenerator.commandgui.operation.OperationChangeSet
-import io.hsar.mapgenerator.commandgui.operation.OperationNote
-import io.hsar.mapgenerator.commandgui.operation.OperationNoteId
-import io.hsar.mapgenerator.commandgui.operation.OperationTimeline
-import io.hsar.mapgenerator.commandgui.operation.OperationTimelineEntry
-import io.hsar.mapgenerator.commandgui.operation.OperationValueChange
+import io.hsar.mapgenerator.commandgui.operation.*
 import io.hsar.mapgenerator.grid.EpsilonCoord
 import io.hsar.mapgenerator.grid.ReferenceSystem
-import korlibs.image.bitmap.Bitmap32
-import korlibs.image.color.RGBA
-import korlibs.io.lang.toByteArray
-import korlibs.io.lang.use
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.equalTo
 import org.hamcrest.Matchers.lessThanOrEqualTo
@@ -86,12 +67,13 @@ class OperationSaveWriterTest {
         thumbnailImage.setRGB(10, 10, java.awt.Color.RED.rgb)
         ImageIO.write(mapImage, "png", mapFile.toFile())
         Files.writeString(unitFile, "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4\" height=\"4\"/>")
-        val unitTemplate = MapViewerUnitTemplate(
-            id = UnitTemplateId(UUID.fromString("00000000-0000-0000-0000-000000000003")),
+        val unitTemplate = OperationUnitTemplate(
+            id = OperationUnitTemplateId(UUID.fromString("00000000-0000-0000-0000-000000000003")),
             name = "Infantry",
-            bitmap = Bitmap32(4, 4) { _, _ -> RGBA(255, 0, 0, 255) },
+            image = fixtureImage(4, 4) { _, _ -> java.awt.Color.RED.rgb },
+            index = 0,
             assetSource = AssetSource.fromFile(unitFile.toFile()),
-            affiliation = UnitAffiliation.Friend,
+            affiliation = OperationUnitAffiliation.FRIEND,
         )
         val writer = writerWithUuids(
             UUID.fromString("00000000-0000-0000-0000-000000000001"),
@@ -104,7 +86,7 @@ class OperationSaveWriterTest {
                 mapImage = mapImage,
                 thumbnailImage = thumbnailImage,
                 mapSource = AssetSource.fromFile(mapFile.toFile()),
-                timeline = listOf(CreateUnitTemplateAction(UnitTemplateSnapshot(unitTemplate.id, unitTemplate, 0))).toOperationTimeline(),
+                timeline = OperationTimeline().recordChange(templateChange(after = unitTemplate)),
             ),
             tempDir.resolve("operation.oct.zip"),
         )
@@ -114,7 +96,7 @@ class OperationSaveWriterTest {
         assertThat(save.game.formatVersion, equalTo(6))
         assertThat(save.game.thumbnailAssetId, equalTo(operationId.toString()))
         assertThat(save.game.map.assetId, equalTo("00000000-0000-0000-0000-000000000001"))
-        val expectedGrid = defaultGridConfiguration(mapImage, 20.0, 1234L)
+        val expectedGrid = defaultSaveGridConfiguration(mapImage, 20.0, 1234L, ReferenceSystem.MGRS)
         assertThat(save.game.map.referenceSystem, equalTo(ReferenceSystem.MGRS))
         assertThat(save.game.map.mapId, equalTo(expectedGrid.mapId))
         assertThat(save.game.map.gridStartX, equalTo(expectedGrid.startX.format()))
@@ -172,10 +154,11 @@ class OperationSaveWriterTest {
             extension = "png",
             mediaType = "image/png",
         )
-        val transparentTemplate = MapViewerUnitTemplate(
-            id = UnitTemplateId(UUID.fromString("00000000-0000-0000-0000-000000000013")),
+        val transparentTemplate = OperationUnitTemplate(
+            id = OperationUnitTemplateId(UUID.fromString("00000000-0000-0000-0000-000000000013")),
             name = "Generated",
-            bitmap = Bitmap32(4, 4) { x, _ -> if (x == 0) RGBA(255, 0, 0, 0) else RGBA(255, 0, 0, 255) },
+            image = fixtureImage(4, 4) { x, _ -> if (x == 0) 0 else java.awt.Color.RED.rgb },
+            index = 0,
             assetSource = missingSource,
         )
         val writer = writerWithUuids(
@@ -188,7 +171,7 @@ class OperationSaveWriterTest {
                 operationId = operationId,
                 mapImage = BufferedImage(64, 64, BufferedImage.TYPE_INT_RGB),
                 mapSource = missingSource,
-                timeline = listOf(CreateUnitTemplateAction(UnitTemplateSnapshot(transparentTemplate.id, transparentTemplate, 0))).toOperationTimeline(),
+                timeline = OperationTimeline().recordChange(templateChange(after = transparentTemplate)),
             ),
             tempDir.resolve("fallback.oct.zip"),
         )
@@ -203,16 +186,7 @@ class OperationSaveWriterTest {
     fun `game json stores normalized camera center`() {
         val writer = OperationSaveWriter(uuidGenerator = ::nextTestUuid)
         val mapImage = BufferedImage(400, 200, BufferedImage.TYPE_INT_RGB)
-        val geometry = geometryFor(mapImage)
-        val viewport = CameraViewport(
-            centerX = geometry.mapOffsetX + (mapImage.width * 0.25),
-            centerY = geometry.mapOffsetY + (mapImage.height * 0.75),
-            zoom = 1.5,
-            viewportWidth = 800,
-            viewportHeight = 600,
-            worldWidth = geometry.backgroundWidth,
-            worldHeight = geometry.backgroundHeight,
-        )
+        val camera = MapViewerSavedCamera(0.25, 0.75, 1.5)
 
         val savePath = writer.write(
             request(
@@ -220,7 +194,7 @@ class OperationSaveWriterTest {
                 mapImage = mapImage,
                 mapSource = null,
                 timeline = OperationTimeline(),
-                camera = viewport.toSavedCamera(geometry, mapImage.width, mapImage.height),
+                camera = camera,
             ),
             tempDir.resolve("camera.oct.zip"),
         )
@@ -364,13 +338,7 @@ class OperationSaveWriterTest {
             unitsPerPixel = 20.0,
             seed = 1234L,
         ),
-        camera: MapViewerSavedCamera = CameraViewport.centeredOnMap(
-            geometry = geometryFor(mapImage),
-            mapWidth = mapImage.width,
-            mapHeight = mapImage.height,
-            viewportWidth = 800,
-            viewportHeight = 600,
-        ).toSavedCamera(geometryFor(mapImage), mapImage.width, mapImage.height),
+        camera: MapViewerSavedCamera = MapViewerSavedCamera(0.5, 0.5, 1.0),
         additionalDataJson: ByteArray? = null,
     ) = OperationSaveRequest(
         operationId = operationId,
