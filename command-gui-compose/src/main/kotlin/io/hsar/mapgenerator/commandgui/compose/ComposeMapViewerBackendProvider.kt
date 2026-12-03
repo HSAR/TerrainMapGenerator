@@ -1088,7 +1088,7 @@ internal fun dockCycleDirection(event: KeyEvent, mode: MapViewerWorkspaceMode): 
     }
 
 @Composable
-private fun ViewerWorkspace(
+internal fun ViewerWorkspace(
     initialMap: ComposeActiveMap,
     repository: MapViewerSaveRepository,
     initialDisplaySettings: MapViewerDisplaySettings,
@@ -1452,7 +1452,7 @@ private fun ViewerWorkspace(
                             destroyedUnitDisplayMode = displaySettings.destroyedUnitDisplayMode,
                             fireArcDisplayMode = displaySettings.fireArcDisplayMode.takeIf { operationState.olympiadDawnEnabled } ?: OperationFireArcDisplayMode.None,
                             onUnitIconSizeChanged = editorActions.onUnitIconSizeChanged,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.fillMaxSize().testTag("operation-map"),
                         )
 
                     ToolRail(

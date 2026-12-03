@@ -4,8 +4,31 @@ import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.equalTo
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import java.awt.image.BufferedImage
 
 class MapViewerBackendTest {
+    @Test
+    fun `compose is the public facade default while KorGE remains explicit`() {
+        // Arrange / Act / Assert
+        assertThat(MapViewerBackend.DEFAULT, equalTo(MapViewerBackend.COMPOSE))
+        assertThat(MapViewerBackend.fromCliName("korge"), equalTo(MapViewerBackend.KORGE))
+    }
+
+    @Test
+    fun `missing default Compose provider fails explicitly instead of silently falling back`() {
+        // Arrange
+        val frame = MapViewerFrame(
+            renderMap = { MapViewerRenderData(BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB)) },
+        )
+
+        // Act
+        val error = assertThrows<IllegalStateException>(frame::showWindow)
+
+        // Assert
+        assertThat(error.message, equalTo("Compose viewer is not available. Ensure command-gui-compose is on the runtime classpath."))
+    }
+
+
     @Test
     fun `parses viewer names without case sensitivity`() {
         // Arrange / Act

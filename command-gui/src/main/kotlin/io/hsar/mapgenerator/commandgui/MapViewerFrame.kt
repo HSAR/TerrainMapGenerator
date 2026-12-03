@@ -9,6 +9,9 @@ enum class MapViewerBackend(val cliName: String) {
     ;
 
     companion object {
+        @JvmField
+        val DEFAULT = COMPOSE
+
         fun fromCliName(value: String): MapViewerBackend =
             entries.firstOrNull { it.cliName.equals(value, ignoreCase = true) }
                 ?: throw IllegalArgumentException(
@@ -38,7 +41,7 @@ class MapViewerFrame(
     private val initialSettings: MapViewerSettings = MapViewerSettings(),
     private val initialSetupInputs: MapViewerSetupInputs = MapViewerSetupInputs(),
     private val featureFlags: Set<MapViewerFeatureFlag> = emptySet(),
-    private val backend: MapViewerBackend = MapViewerBackend.KORGE,
+    private val backend: MapViewerBackend = MapViewerBackend.DEFAULT,
 ) {
 
     fun showWindow() {

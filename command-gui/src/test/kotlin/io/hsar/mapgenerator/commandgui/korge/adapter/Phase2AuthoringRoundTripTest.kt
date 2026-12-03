@@ -63,7 +63,7 @@ class Phase2AuthoringRoundTripTest {
         ))
 
         val loaded = repository.loadOperation(saved.sourcePath!!)
-        val adapted = loaded.timeline.toLegacyEntries().toOperationTimeline()
+        val adapted = loaded.timeline.toLegacyTimeline().toOperationTimeline()
 
         assertThat(adapted.contentAt().objects.map(OperationObject::id), equalTo(listOf(unit.id, graphic.id, drawing.id)))
         assertThat(adapted.contentAt().notes.single().referencedObjectIds, equalTo(note.referencedObjectIds))
@@ -75,6 +75,37 @@ class Phase2AuthoringRoundTripTest {
             it.kind == io.hsar.mapgenerator.commandgui.MapViewerLedgerEntryKind.BATCH && it.componentChangeSets.size == 3
         }, equalTo(true))
         assertThat(adapted.appliedCount, equalTo(loaded.timeline.appliedCount))
+    }
+
+    @Test
+    fun `renderer bridge preserves future entries applied head and generated assets`() {
+        // Arrange
+        val repository = MapViewerSaveRepository(savesDirectory)
+        val template = OperationUnitTemplate(OperationUnitTemplateId(UUID(0, 201)), "Bridge", image(8, 8), 0)
+        val unit = OperationUnit(OperationObjectId(UUID(0, 202)), template.id, "Future", false, 0, MapCoordinate(.5, .5), .03, .03)
+        val thumbnailId = UUID(0, 203)
+        val timeline = OperationTimeline()
+            .recordChange(OperationChangeSet(unitTemplates = listOf(OperationValueChange(after = template))))
+            .record(OperationTimelineEntries.turn("Turn 1", thumbnailId))
+            .recordChange(OperationChangeSet(objects = listOf(OperationValueChange(after = unit))))
+            .withAppliedCount(2)
+        val document = repository.createOperation(MapViewerSettings(operationName = "Bridge"), MapViewerRenderData(image(40, 30))).copy(
+            timeline = timeline,
+            generatedImageAssets = listOf(OperationGeneratedImage(thumbnailId, "turn-thumbnail", image(16, 9))),
+        )
+
+        // Act
+        val bridged = document.copy(timeline = document.timeline.toLegacyTimeline().toOperationTimeline())
+
+        // Assert
+        assertThat(bridged.timeline.entries.size, equalTo(3))
+        assertThat(bridged.timeline.appliedCount, equalTo(2))
+        assertThat(bridged.timeline.canRedo, equalTo(true))
+        assertThat(bridged.timeline.contentAt().objects, equalTo(emptyList()))
+        assertThat(bridged.timeline.contentAt(3).objects.single().id, equalTo(unit.id))
+        assertThat(bridged.timeline.entries.map(OperationTimelineEntry::description), equalTo(document.timeline.entries.map(OperationTimelineEntry::description)))
+        assertThat(bridged.generatedImageAssets.single().id, equalTo(thumbnailId))
+        assertThat(bridged.generatedImageAssets.single().image.getRGB(0, 0), equalTo(document.generatedImageAssets.single().image.getRGB(0, 0)))
     }
 
     private fun image(width: Int, height: Int) = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)

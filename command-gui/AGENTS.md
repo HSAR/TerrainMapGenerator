@@ -2,13 +2,13 @@
 
 ## Current status
 
-The latest completed migration work is **Phase 4, including its Compose acceptance closure**. Treat Phase 5 and later as planned work even where scaffolding exists.
+The latest completed migration work is **Phase 5**. Compose is the default viewer and the one-release KorGE fallback window is active. Treat Phase 6 removal as planned work until that release boundary has passed.
 
 Use a strangler migration: locate tested KorGE behaviour, move reusable rules to neutral types, add renderer-independent fixtures, connect Compose through thin adapters, and remove compatibility code only after every consumer has crossed the boundary. KorGE is the compatibility backend, not the destination for new product UI.
 
 ## Architecture and ownership
 
-- `MapViewerFrame` is the public viewer facade. KorGE remains the default compatibility backend; Compose Desktop loads from `command-gui-compose` through `MapViewerBackendProvider`. Keep `--viewer=korge|compose` through the Phase 5 fallback release.
+- `MapViewerFrame` is the public viewer facade. `MapViewerBackend.DEFAULT` is Compose; Compose Desktop loads from `command-gui-compose` through `MapViewerBackendProvider`. Keep explicit `--viewer=korge|compose` and fail clearly when the Compose provider is absent rather than silently falling back during the one-release compatibility window.
 - Engine-neutral state and rules belong in `commandgui` or `commandgui.operation`; KorGE/korlibs types stay below `korge`; Compose/Skia types stay in `command-gui-compose`. Save codecs import neither renderer.
 - `OperationCore.kt` owns operation content. `OperationTimelineAuthoring.kt` owns timeline construction, turn grouping, descriptions and affected targets. A persisted batch remains one top-level entry, but do not collapse its sequential `componentChangeSets`.
 - Neutral transforms, selection geometry, tool gestures, grid layout/references, measurements, command resolution, viewer-chrome geometry, menu geometry and fire-arc primitives are authoritative. Renderer code converts coordinates, measures text, paints and adapts input.
@@ -16,7 +16,7 @@ Use a strangler migration: locate tested KorGE behaviour, move reusable rules to
 - `MapViewerSaveRepository.loadOperation/createOperation/saveOperation` is the archive boundary. Preserve unknown `additionalData.json` fields additively. Disabling `OLYMPIAD_DAWN_EXPERIMENTAL` hides entry points without deleting saved payloads.
 - `enabledLayerIds` remains persistence-only until a separately approved layer slice. Compose paints the supplied base map and grid directly.
 
-## Protected behaviour through Phase 4 Slice 6
+## Protected behaviour through Phase 5
 
 ### Map, authoring and operational rules
 
@@ -125,29 +125,22 @@ Use a strangler migration: locate tested KorGE behaviour, move reusable rules to
 - Follow `docs/phase4-slice6-rendering.md` for Direct3D/software, zoom, large-map, resize and DPI verification. Generated evidence belongs under ignored build reports.
 - `:render:portableRendererSmoke` serially starts the packaged Direct3D and software renderers, presents 1280×720, 1920×1080 and 3840×2160 windows on every attached monitor, and records requested backend, cache limit, monitor transform and presented-frame count under ignored `render/build/reports/parity/slice6`. Keep the probes serialized: concurrent packaged processes race Gradle's shared problems report on Windows.
 
+### Phase 5 compatibility and parity contract
+
+- UI schemas 1–7 and archive formats 5–6 remain readable. Preserve unrelated additional data, legacy draft fields, opaque editors, generated assets, stable IDs, entry order, batch components and turn-thumbnail references.
+- `LegacyOperationTimeline` carries the complete renderer-bridge entry list and applied cursor. Compose-neutral → KorGE → Compose-neutral conversion must preserve redo entries; `toLegacyEntries()` remains the applied-entry compatibility view. Archive saving retains the established applied/live-head policy.
+- Production Compose render parity is checked from in-memory captures with generated colour, geometry, layer-order, zoom and physical-pixel invariants. Do not check in baseline images; failure diagnostics belong under ignored build reports. Semantic UI tests and exhaustive command-family inventories cover behavior that raster analysis cannot.
+- The Phase 5 physical release gate is the 100%-scale Direct3D/software multi-monitor matrix at 1280×720, 1920×1080 and 4K. Deterministic tests retain 1.0/1.25/1.5 scale coverage. When forcing packaged probes under Gradle 9.5, add `--no-problems-report`; otherwise the completed child probes can be followed by a spurious `FileAlreadyExistsException` while Gradle publishes its HTML problems report.
+
 ## Completed migration summary
 
 - **Phases 1–3:** neutral document editing, transforms/selection, authoring, persistence, sensors/reports/ECM and Olympiad Dawn tactical rules moved behind renderer-independent APIs; Compose gained equivalent authoring and workflow bodies.
-- **Phase 4 Slice 1:** typed dock/floating workspace shell, restoration, validation and navigation completed.
-- **Phase 4 Slice 2:** viewer floating menus, typed menu editors, schema-7 migration, unified command/context dispatch, bubble-phase shortcuts, Escape precedence, custom menu-chain geometry/timing, global destroyed-unit modes and shared fire-arc primitives completed.
-- **Phase 4 Slice 3:** shared design tokens and scale fixtures, deterministic editor/map focus, typed priority/FIFO modal and transient-message hosts, parented asynchronous file selection, launchpad About/diagnostics/licences, font fallback diagnostics and manual parity evidence completed.
-- **Phase 4 Slice 4:** renderer-neutral serialized save coordination, coalesced revision snapshots, capped failure recovery, unified loss-protected exit routing and staged atomic archive replacement completed.
-- **Phase 4 Slice 5:** explicit cancellable loading state, bounded image/archive decoding, stale-completion rejection, Compose loading presentation, Compose-first portable launcher and Unicode-path packaged smoke coverage completed.
-- **Phase 4 Slice 6:** conservative render visibility, lazy map tiles, bounded retained texture caches, obsolete-work cancellation and physical-pixel resize/DPI verification completed.
-- **Phase 4 acceptance closure:** production Compose UI coverage for dock movement/resize/cycling/focus, keyboard menus, multiline Unicode/IME text and clipboard ownership; packaged failed-save exit/retry/reopen; and repeatable packaged Direct3D/software multi-monitor frame probes completed.
+- **Phase 4:** completed the typed dock/floating workspace, unified command and menu surface, shared presentation/focus/modal infrastructure, serialized loss-protected save and exit flow, cancellable bounded loading, portable Compose distribution, visibility-planned tiled rendering and production Compose acceptance closure.
+- **Phase 5:** completed the schema compatibility corpus, lossless full-head renderer bridge, algorithmic production-canvas parity and exhaustive command coverage; Compose is now the facade, CLI and packaged default with explicit KorGE fallback retained for one release.
 
 ## Remaining migration plan
 
-Phase 4 is complete. Its closure boundary is exact workspace restoration; production Compose UI coverage for menus, focus, multiline editing, clipboard and IME commits; lossless close routing under failure/concurrency; safe loading cancellation; and the packaged lifecycle/backend smoke tasks above. The 21 August 2026 renderer run exercised two attached monitors at 100% scaling with both backends and all three viewport sizes. Physical 125%/150% configurations remain part of the Phase 5 release matrix when such displays are available; neutral scale fixtures continue to cover 1.0/1.25/1.5 deterministically.
-
-### Phase 5 — Prove parity and change the default
-
-This is the immediate next phase.
-
-- Protect schemas 1–7, unknown fields, undone heads, generated assets and Compose→KorGE→Compose round trips.
-- Add renderer snapshots across zoom/DPI and Compose UI journeys for every launch path, tool, editor/report, menu/shortcut/context action, workspace restore and failed-save exit.
-- Run `:command-gui:test`, `:command-gui-compose:test`, dependent `:render:test`, `testAll`, portable ZIP smoke tests and Windows hardware/software/DPI checks.
-- Then make Compose default for one release while retaining explicit `--viewer=korge` fallback and conversion compatibility.
+Phases 4 and 5 are complete and their contracts remain protected above. The 21 August 2026 renderer run exercised two attached 100%-scale monitors with Direct3D and software, all three viewport sizes and twelve presented frames per backend. Keep the KorGE fallback operational for this release before beginning removal.
 
 ### Phase 6 — Remove KorGE
 

@@ -610,6 +610,15 @@ internal class MapActionHistory {
         if (action is AddTurnLedgerEntry) overriddenTurnOrigins.clear()
     }
 
+    fun restore(entries: List<LedgerEntry>, appliedCount: Int = entries.size) {
+        require(appliedCount in 0..entries.size) { "Applied history count must be within the entry list" }
+        undoStack.clear()
+        redoStack.clear()
+        entries.take(appliedCount).forEach(undoStack::addLast)
+        entries.drop(appliedCount).asReversed().forEach(redoStack::addLast)
+        overriddenTurnOrigins.clear()
+    }
+
     fun resetTurnOrigin(unitId: MapPlacedObjectId, coordinate: MapCoordinate) {
         overriddenTurnOrigins[unitId] = coordinate
     }

@@ -40,6 +40,31 @@ import java.util.Collections.emptyList
 
 class OperationAdditionalDataTest {
     @Test
+    fun `ui schema one through seven fixtures migrate without losing additive data`() {
+        // Arrange
+        val fixtures = requireNotNull(javaClass.getResourceAsStream("/compatibility/ui-schema-corpus.json")).use {
+            OperationSaveJson.objectMapper.readTree(it)
+        }
+
+        fixtures.forEach { fixture ->
+            val schema = fixture.path("schema").intValue()
+            val source = fixture.path("additionalData")
+            val data = OperationAdditionalData.fromJson(OperationSaveJson.objectMapper.writeValueAsBytes(source))
+
+            // Act
+            val workspace = data.operationUiState().workspace
+            data.updateOperationUiState(data.operationUiState())
+            val saved = OperationSaveJson.objectMapper.readTree(data.toJsonOrNull())
+
+            // Assert
+            assertThat("schema $schema editor", workspace.editor(OperationEditorId(fixture.path("expectedEditorId").textValue())) != null, equalTo(true))
+            assertThat(saved.path("uiState").path("schemaVersion").intValue(), equalTo(7))
+            assertThat(saved.path("customRoot").textValue(), equalTo("keep-$schema"))
+            assertThat(saved.path("uiState").path("customUi").textValue(), equalTo("keep-ui-$schema"))
+        }
+    }
+
+    @Test
     fun `workspace restores all dock regions and opaque editors exactly`() {
         // Arrange
         val notes = OperationWorkspaceState.notesEditor()

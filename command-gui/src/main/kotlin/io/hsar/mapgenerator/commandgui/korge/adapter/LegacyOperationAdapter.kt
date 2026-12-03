@@ -39,6 +39,20 @@ internal fun List<LedgerEntry>.toOperationTimeline(): OperationTimeline {
     }
 }
 
+internal data class LegacyOperationTimeline(
+    val entries: List<LedgerEntry>,
+    val appliedCount: Int = entries.size,
+) {
+    init {
+        require(appliedCount in 0..entries.size) { "Applied legacy timeline count must be within the entry list" }
+    }
+
+    val appliedEntries get() = entries.take(appliedCount)
+}
+
+internal fun LegacyOperationTimeline.toOperationTimeline(): OperationTimeline =
+    entries.toOperationTimeline().copy(appliedCount = appliedCount)
+
 private fun LedgerEntry.toOperationComponentChangeSets(content: OperationContent): List<OperationChangeSet> =
     if (this is AddTurnLedgerEntry) {
         emptyList()
@@ -89,13 +103,20 @@ private fun LedgerEntry.toOperationChangeSet(content: OperationContent): Operati
     else -> OperationChangeSet()
 }
 
-internal fun OperationTimeline.toLegacyEntries(): List<LedgerEntry> {
+internal fun OperationTimeline.toLegacyTimeline(): LegacyOperationTimeline {
     var before = OperationContent.EMPTY
-    return appliedEntries.mapNotNull { entry ->
+    var convertedAppliedCount = 0
+    val converted = entries.mapIndexedNotNull { index, entry ->
         val after = entry.changeSet.applyTo(before)
-        entry.toLegacyEntry(before, after).also { before = after }
+        entry.toLegacyEntry(before, after).also { legacy ->
+            before = after
+            if (legacy != null && index < appliedCount) convertedAppliedCount += 1
+        }
     }
+    return LegacyOperationTimeline(converted, convertedAppliedCount)
 }
+
+internal fun OperationTimeline.toLegacyEntries(): List<LedgerEntry> = toLegacyTimeline().appliedEntries
 
 internal fun ReplayedLedger.toOperationContent(): OperationContent {
     val operationObjects = objects.map(MapPlacedObjectSnapshot::toOperationObject)

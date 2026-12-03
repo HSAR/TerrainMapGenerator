@@ -333,6 +333,23 @@ class LedgerEntryHistoryTest {
     }
 
     @Test
+    fun `restored compatibility history retains the applied cursor and redo order`() {
+        // Arrange
+        val history = MapActionHistory()
+        val controller = TestLedgerController()
+        val entries = listOf(TestLedgerEntry("first"), TestLedgerEntry("second"), TestLedgerEntry("third"))
+
+        // Act
+        history.restore(entries, appliedCount = 1)
+
+        // Assert
+        assertThat(history.appliedEntries, equalTo(entries.take(1)))
+        assertThat(history.redoEntriesInReplayOrder, equalTo(entries.drop(1)))
+        assertThat(history.redoEntry(controller), equalTo(entries[1]))
+        assertThat(controller.events, equalTo(listOf("redo second")))
+    }
+
+    @Test
     fun `autosave advances history to the live head and empties redo entries`() {
         val history = MapActionHistory()
         val controller = TestLedgerController()

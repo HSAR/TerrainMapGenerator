@@ -8,6 +8,7 @@ import io.hsar.mapgenerator.commandgui.MapViewerSettings
 import io.hsar.mapgenerator.commandgui.MapViewerSetupInputs
 import io.hsar.mapgenerator.commandgui.MapViewerWindowTitle
 import io.hsar.mapgenerator.commandgui.korge.adapter.toLegacyEntries
+import io.hsar.mapgenerator.commandgui.korge.adapter.toLegacyTimeline
 import io.hsar.mapgenerator.commandgui.korge.adapter.toMapViewport
 import io.hsar.mapgenerator.commandgui.korge.adapter.toOperationContent
 import io.hsar.mapgenerator.commandgui.korge.adapter.toOperationTimeline
@@ -1332,7 +1333,9 @@ internal class MapViewerScene(
                         objectController.restoreAll(replayedLedger.objects)
                         replayedLedger.notes.forEach(noteStore::upsert)
                         reconcileMarkedTacticalState()
-                        (loadedOperation?.timeline?.toLegacyEntries() ?: initialLedgerEntries).forEach(actionHistory::record)
+                        loadedOperation?.timeline?.toLegacyTimeline()?.let { timeline ->
+                            actionHistory.restore(timeline.entries, timeline.appliedCount)
+                        } ?: actionHistory.restore(initialLedgerEntries)
                         completeStartupReplay()
 
                         sceneLayers.ui.addUpdater {

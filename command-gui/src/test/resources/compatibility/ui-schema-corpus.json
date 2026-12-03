@@ -1,0 +1,37 @@
+[
+  {
+    "schema": 1,
+    "expectedEditorId": "operation-notes",
+    "additionalData": {"customRoot":"keep-1","uiState":{"schemaVersion":1,"customUi":"keep-ui-1","selectedTool":"SELECT","dialogs":[{"type":"notes","bounds":{"left":10,"top":20,"width":300,"height":400}}]}}
+  },
+  {
+    "schema": 2,
+    "expectedEditorId": "legacy:panel",
+    "additionalData": {"customRoot":"keep-2","uiState":{"schemaVersion":2,"customUi":"keep-ui-2","workspaceMode":"DOCKED","openEditorIds":["legacy:panel"],"drafts":{"legacy:panel":"opaque two"},"dockPanels":[{"region":"bottom","size":220,"tabIds":["legacy:panel"],"activeTabId":"legacy:panel","collapsed":true}]}}
+  },
+  {
+    "schema": 3,
+    "expectedEditorId": "unit:00000000-0000-0000-0000-000000000003",
+    "additionalData": {"customRoot":"keep-3","uiState":{"schemaVersion":3,"customUi":"keep-ui-3","workspace":{"mode":"FLOATING","activeEditorId":"unit:00000000-0000-0000-0000-000000000003","editors":[{"id":"unit:00000000-0000-0000-0000-000000000003","kind":"unit","target":{"type":"object","objectId":"00000000-0000-0000-0000-000000000003"},"draft":{"name":"Schema Three","positionX":"1","positionY":"2","facing":"90","destroyed":false},"floating":{"bounds":{"left":1,"top":2,"width":520,"height":560},"minimized":false,"pinned":false}}],"dockRegions":[]}}}
+  },
+  {
+    "schema": 4,
+    "expectedEditorId": "unit-template:new",
+    "additionalData": {"customRoot":"keep-4","uiState":{"schemaVersion":4,"customUi":"keep-ui-4","workspace":{"mode":"DOCKED","activeEditorId":"unit-template:new","editors":[{"id":"unit-template:new","kind":"unit-template","target":{"type":"new-unit-template"},"draft":{"name":"Schema Four","properties":[{"key":"Class","value":"F"}]},"floating":{"bounds":{"left":4,"top":4,"width":520,"height":600},"minimized":false,"pinned":false}}],"dockRegions":[{"region":"RIGHT","size":320,"editorIds":["unit-template:new"],"activeEditorId":"unit-template:new","collapsed":false}]}}}
+  },
+  {
+    "schema": 5,
+    "expectedEditorId": "graphic-template:new",
+    "additionalData": {"customRoot":"keep-5","uiState":{"schemaVersion":5,"customUi":"keep-ui-5","workspace":{"mode":"DOCKED","activeEditorId":"graphic-template:new","editors":[{"id":"graphic-template:new","kind":"graphic-template","target":{"type":"new-graphic-template"},"draft":{"name":"Schema Five","widthPercent":"7","heightPercent":"4"},"floating":{"bounds":{"left":5,"top":5,"width":520,"height":600},"minimized":false,"pinned":false}}],"dockRegions":[{"region":"RIGHT","size":330,"editorIds":["graphic-template:new"],"activeEditorId":"graphic-template:new","collapsed":false}]}}}
+  },
+  {
+    "schema": 6,
+    "expectedEditorId": "note:00000000-0000-0000-0000-000000000006",
+    "additionalData": {"customRoot":"keep-6","uiState":{"schemaVersion":6,"customUi":"keep-ui-6","workspace":{"mode":"FLOATING","activeEditorId":"note:00000000-0000-0000-0000-000000000006","editors":[{"id":"note:00000000-0000-0000-0000-000000000006","kind":"note","target":{"type":"note","noteId":"00000000-0000-0000-0000-000000000006"},"draft":{"title":"Schema Six","body":"unfinished","referencedObjectIds":["00000000-0000-0000-0000-000000000066"]},"floating":{"bounds":{"left":6,"top":6,"width":700,"height":720},"minimized":false,"pinned":false}}],"dockRegions":[]}}}
+  },
+  {
+    "schema": 7,
+    "expectedEditorId": "game",
+    "additionalData": {"customRoot":"keep-7","uiState":{"schemaVersion":7,"customUi":"keep-ui-7","workspace":{"mode":"DOCKED","activeEditorId":"game","editors":[{"id":"game","kind":"game","target":{"type":"game"},"draft":{"activeTab":"SETTINGS"},"floating":{"bounds":{"left":7,"top":7,"width":401,"height":402},"minimized":false,"pinned":false}},{"id":"opaque:seven","kind":"future-editor","target":{"type":"opaque","value":"future"},"draft":{"value":"keep opaque seven"},"floating":{"bounds":{"left":8,"top":8,"width":420,"height":360},"minimized":false,"pinned":false}}],"dockRegions":[{"region":"LEFT","size":384,"editorIds":["game"],"activeEditorId":"game","collapsed":false},{"region":"BOTTOM","size":240,"editorIds":["opaque:seven"],"activeEditorId":"opaque:seven","collapsed":true}]}}}
+  }
+]
