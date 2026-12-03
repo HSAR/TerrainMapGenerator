@@ -35,14 +35,14 @@ import javax.imageio.ImageIO
 import kotlin.math.roundToInt
 import kotlin.system.exitProcess
 
-@Parameters(commandDescription = "Generates terrain maps and opens the KorGE map viewer.")
+@Parameters(commandDescription = "Generates terrain maps and opens the command map viewer.")
 object LaunchGuiCommand : Command("show-gui") {
     @Parameter(
         names = ["--viewer"],
         description = "Viewer backend to launch: korge or compose.",
         required = false,
     )
-    private var viewer: String = MapViewerBackend.KORGE.cliName
+    private var viewer: String = defaultViewerBackendName()
 
     @Parameter(
         names = ["--map"],
@@ -60,11 +60,13 @@ object LaunchGuiCommand : Command("show-gui") {
 
     override fun run() {
         val staticLayers = loadStaticImageLayers(staticImagePaths)
+        val terrain = configuredTerrainOptions
         featureFlags.startupLogMessage()?.let(logger::info)
         val selectedBackend = MapViewerBackend.fromCliName(viewer)
+        logger.info("Launching {} viewer backend", selectedBackend.cliName)
 
         MapViewerFrame(
-            renderMap = ::renderViewerImage,
+            renderMap = { settings -> renderViewerImage(settings, settings.seed, terrain) },
             initialSettings = viewerSettings(staticLayers),
             initialSetupInputs = initialSetupInputs(mapPath, staticImagePaths, loadImage = selectedBackend != MapViewerBackend.COMPOSE),
             featureFlags = featureFlags.toSet(),
@@ -89,10 +91,16 @@ object LaunchGuiCommand : Command("show-gui") {
         }
 }
 
+internal fun defaultViewerBackendName() = MapViewerBackend.DEFAULT.cliName
+
 @Parameters(commandDescription = "Generates a random terrain map and shows it in a GUI window.")
 object ShowImageCommand : Command("show-map") {
     override fun run() {
+        val terrain = configuredTerrainOptions
+        logger.info(terrain.feedback(seed))
         val terrainMapGenerator = TerrainMapGenerator(
+            terrainProfile = terrain.profile,
+            noiseScale = terrain.noiseScale,
             metresPerPixel = metresPerPixel,
             metresPerContour = metresPerContour,
             width = width,
@@ -122,7 +130,11 @@ object SaveImageCommand : Command("save-map") {
     private lateinit var path: String
 
     override fun run() {
+        val terrain = configuredTerrainOptions
+        logger.info(terrain.feedback(seed))
         val terrainMapGenerator = TerrainMapGenerator(
+            terrainProfile = terrain.profile,
+            noiseScale = terrain.noiseScale,
             metresPerPixel = metresPerPixel,
             metresPerContour = metresPerContour,
             width = width,
@@ -253,6 +265,22 @@ object PortableRendererSmokeCommand : Command("portable-renderer-smoke") {
 abstract class Command(val name: String) : Runnable {
 
     @Parameter(
+        names = ["--biome", "--terrain-profile"],
+        converter = TerrainProfileConverter::class,
+        description = "Terrain morphology: seeded, rolling-plains, uplands, alpine, ridged-badlands. Defaults to seed-selected morphology.",
+    )
+    private var terrainProfile = io.hsar.mapgenerator.contourgenerator.TerrainProfile.SEEDED
+
+    @Parameter(
+        names = ["--noise-scale"],
+        description = "Terrain feature scale in metres; larger values produce broader features. Defaults to 1750.",
+    )
+    private var noiseScale = 1_750.0
+
+    internal val configuredTerrainOptions: TerrainOptions
+        get() = TerrainOptions(terrainProfile, noiseScale)
+
+    @Parameter(
         names = ["--layer"],
         description = "Map layer to enable. Repeat to enable more layers.",
         required = false
@@ -261,10 +289,10 @@ abstract class Command(val name: String) : Runnable {
 
     @Parameter(
         names = ["--seed"],
-        description = "The seed used for deterministic map generation. Defaults to the current time.",
+        description = "The seed used for deterministic map generation. Defaults to a fresh random seed.",
         required = false
     )
-    protected var seed = System.currentTimeMillis()
+    protected var seed = Random().nextLong()
 
     @Parameter(
         names = ["--metres-per-pixel", "--metresPerPixel"],
@@ -274,7 +302,7 @@ abstract class Command(val name: String) : Runnable {
     protected var metresPerPixel = DEFAULT_METRES_PER_PIXEL
 
     @Parameter(
-        names = ["--metresPerContour"],
+        names = ["--metres-per-contour", "--metresPerContour"],
         description = "The distance represented by each contour line, in metres. Defaults to 10.",
         required = false
     )
@@ -282,7 +310,7 @@ abstract class Command(val name: String) : Runnable {
 
     @Parameter(
         names = ["--width"],
-        description = "The width of the map to generate, in pixels. Defaults to 720.",
+        description = "The width of the map to generate, in pixels. Defaults to 1920.",
         required = false
     )
     protected var width = 1920
@@ -355,7 +383,8 @@ internal fun availableCommands(): List<Command> =
         PortableRendererSmokeCommand,
     )
 
-private fun renderViewerImage(settings: MapViewerSettings, seed: Long): MapViewerRenderData {
+private fun renderViewerImage(settings: MapViewerSettings, seed: Long, terrain: TerrainOptions = TerrainOptions()): MapViewerRenderData {
+    LogManager.getLogger("TopographyCLI").info(terrain.feedback(seed))
     fun ensureNotCancelled() {
         if (Thread.currentThread().isInterrupted) {
             throw CancellationException("Render cancelled")
@@ -371,6 +400,7 @@ private fun renderViewerImage(settings: MapViewerSettings, seed: Long): MapViewe
     val selectedLayers = settings.availableLayers.filter { it.id in settings.enabledLayerIds }
     val baseLayers = selectedLayers.filterNot { it.id == MapLayer.GRID.id }
     val baseKey = BaseRenderKey(
+        terrain = terrain,
         seed = seed,
         width = renderWidth,
         height = renderHeight,
@@ -380,6 +410,8 @@ private fun renderViewerImage(settings: MapViewerSettings, seed: Long): MapViewe
     )
     val terrainMapGenerator by lazy {
         TerrainMapGenerator(
+            terrainProfile = terrain.profile,
+            noiseScale = terrain.noiseScale,
             metresPerPixel = renderMetresPerPixel,
             metresPerContour = settings.metresPerContour,
             width = renderWidth,
@@ -489,6 +521,7 @@ internal fun renderSelectedLayers(
         .map { layer -> renderers.getValue(layer.id).invoke() }
 
 private data class BaseRenderKey(
+    val terrain: TerrainOptions,
     val seed: Long,
     val width: Int,
     val height: Int,

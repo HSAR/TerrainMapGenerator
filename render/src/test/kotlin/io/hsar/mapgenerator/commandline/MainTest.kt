@@ -2,6 +2,7 @@ package io.hsar.mapgenerator.commandline
 
 import com.beust.jcommander.JCommander
 import io.hsar.mapgenerator.commandgui.MapViewerFeatureFlag
+import io.hsar.mapgenerator.commandgui.MapViewerBackend
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.equalTo
 import org.hamcrest.Matchers.hasItem
@@ -13,6 +14,12 @@ import java.util.Collections.emptyList
 import javax.imageio.ImageIO
 
 class MainTest {
+
+    @Test
+    fun `show gui defaults to Compose while KorGE remains selectable`() {
+        assertThat(defaultViewerBackendName(), equalTo(MapViewerBackend.COMPOSE.cliName))
+        assertThat(MapViewerBackend.fromCliName("korge"), equalTo(MapViewerBackend.KORGE))
+    }
 
     @Test
     fun `available commands include the GUI launcher`() {

@@ -7,6 +7,24 @@ import java.util.Properties
 
 class ComposeDesktopMainTest {
     @Test
+    fun `desktop launcher delegates an empty invocation to the shared default`() {
+        // Arrange / Act
+        val arguments = composeDesktopArguments(emptyArray())
+
+        // Assert
+        assertThat(arguments.toList(), equalTo(listOf("show-gui")))
+    }
+
+    @Test
+    fun `desktop launcher preserves explicit viewer fallback arguments`() {
+        // Arrange
+        val supplied = arrayOf("show-gui", "--viewer=korge")
+
+        // Act / Assert
+        assertThat(composeDesktopArguments(supplied).toList(), equalTo(supplied.toList()))
+    }
+
+    @Test
     fun `renderer cache receives a default without replacing explicit configuration`() {
         // Arrange
         val defaults = Properties()
