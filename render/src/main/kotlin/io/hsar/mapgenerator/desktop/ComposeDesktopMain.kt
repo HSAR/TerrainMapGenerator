@@ -10,7 +10,6 @@ fun main(arguments: Array<String>) {
 internal fun composeDesktopArguments(arguments: Array<String>) =
     arguments.takeIf(Array<String>::isNotEmpty) ?: arrayOf("show-gui")
 
-// KorGE returns after spawning its window thread, which owns the viewer lifetime.
 internal fun exitsAfterDesktopCommand(arguments: Array<String>) = arguments.firstOrNull() != "show-gui"
 
 internal fun configureComposeDesktopRendering(properties: java.util.Properties = System.getProperties()) {

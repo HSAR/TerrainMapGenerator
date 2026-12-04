@@ -2,14 +2,14 @@
 
 ## Current status
 
-The latest completed migration work is **Phase 5**. Compose is the default viewer and the one-release KorGE fallback window is active. Treat Phase 6 removal as planned work until that release boundary has passed.
+The latest completed migration work is **Phase 6**. Compose is the only desktop viewer. Keep renderer-neutral state in `command-gui` and Compose presentation in `command-gui-compose`.
 
-Use a strangler migration: locate tested KorGE behaviour, move reusable rules to neutral types, add renderer-independent fixtures, connect Compose through thin adapters, and remove compatibility code only after every consumer has crossed the boundary. KorGE is the compatibility backend, not the destination for new product UI.
+The strangler migration is complete. Preserve renderer-neutral rules and fixtures, with Compose adapters responsible only for presentation and input.
 
 ## Architecture and ownership
 
-- `MapViewerFrame` is the public viewer facade. `MapViewerBackend.DEFAULT` is Compose; Compose Desktop loads from `command-gui-compose` through `MapViewerBackendProvider`. Keep explicit `--viewer=korge|compose` and fail clearly when the Compose provider is absent rather than silently falling back during the one-release compatibility window.
-- Engine-neutral state and rules belong in `commandgui` or `commandgui.operation`; KorGE/korlibs types stay below `korge`; Compose/Skia types stay in `command-gui-compose`. Save codecs import neither renderer.
+- `MapViewerFrame` is the public Compose viewer entry point in `command-gui-compose`. The CLI links it directly; there is no backend selector or provider service.
+- Engine-neutral state and rules belong in `commandgui` or `commandgui.operation`; Compose/Skia types stay in `command-gui-compose`. Save codecs import no renderer.
 - `OperationCore.kt` owns operation content. `OperationTimelineAuthoring.kt` owns timeline construction, turn grouping, descriptions and affected targets. A persisted batch remains one top-level entry, but do not collapse its sequential `componentChangeSets`.
 - Neutral transforms, selection geometry, tool gestures, grid layout/references, measurements, command resolution, viewer-chrome geometry, menu geometry and fire-arc primitives are authoritative. Renderer code converts coordinates, measures text, paints and adapts input.
 - `ComposeOperationState` owns document/head replay, camera, tool, selection, previews, the current document revision, workflows and `OperationWorkspaceState`. `MapViewerSaveCoordinator` owns saved/in-flight revisions, debounce/retry timing, failure state and pending exits. Composables retain only ephemeral pointer, focus or popup state.
@@ -113,8 +113,8 @@ Use a strangler migration: locate tested KorGE behaviour, move reusable rules to
 - `MapViewerAsyncWork` is the renderer-neutral state machine for idle/running/succeeded/failed/cancelled work. Request IDs are monotonic; cancelled, superseded and stale completions must not mutate current UI or open an operation. Compose owns only the coroutine job and cancellation signal through `ComposeAsyncWorkController`.
 - Run blocking image, archive and render work through interruptible background dispatch. Pass `MapViewerCancellationSignal` through archive streaming, ledger replay, assets and thumbnails, and check it between bounded work units. Back, Cancel, replacement and composable disposal cancel the owning request.
 - `MapViewerLoadLimits` is authoritative: 512 MiB archive, 10,000 entries, 256 MiB per archive entry/encoded image, 1 GiB expanded archive, 100:1 compression ratio, 64 MiB JSON, 16,384 px maximum image axis and 100 million decoded pixels. Validate metadata before image allocation and use bounded streaming when entry size is absent or can change.
-- Preserve the current valid launch form, catalogue or editor draft after a load failure. Present typed, actionable failures inline; cancellation is not an error. Startup `--map` decoding for Compose belongs to the cancellable launch workflow, while KorGE retains its compatibility preload.
-- The portable Windows launcher enters Compose when invoked without arguments and retains explicit CLI commands and `--viewer=korge|compose`. `:render:portableZip` must include the runtime, executable, icon, fonts, project licence and third-party notices. `:render:portableSmoke` loads Compose from the packaged runtime, creates a dirty persisted workspace under extracted/save paths containing spaces and non-ASCII characters, proves a failed exit save keeps the viewer open, retries, closes and reopens the exact Compose workspace.
+- Preserve the current valid launch form, catalogue or editor draft after a load failure. Present typed, actionable failures inline; cancellation is not an error. Startup `--map` decoding belongs to the cancellable Compose launch workflow.
+- The portable Windows launcher enters Compose when invoked without arguments and retains explicit CLI commands. `:render:portableZip` must include the runtime, executable, icon, fonts, project licence and third-party notices. `:render:portableSmoke` loads Compose from the packaged runtime, creates a dirty persisted workspace under extracted/save paths containing spaces and non-ASCII characters, proves a failed exit save keeps the viewer open, retries, closes and reopens the exact Compose workspace.
 
 ### Rendering hardening contract
 
@@ -140,20 +140,13 @@ Use a strangler migration: locate tested KorGE behaviour, move reusable rules to
 
 ## Remaining migration plan
 
-Phases 4 and 5 are complete and their contracts remain protected above. The 21 August 2026 renderer run exercised two attached 100%-scale monitors with Direct3D and software, all three viewport sizes and twelve presented frames per backend. Keep the KorGE fallback operational for this release before beginning removal.
+Phases 4 and 5 are complete and their contracts remain protected above. The 21 August 2026 renderer run exercised two attached 100%-scale monitors with Direct3D and software, all three viewport sizes. Phase 6 removed the KorGE fallback after its compatibility release.
 
 ### Phase 6 — Remove KorGE
 
-Pre-Phase 6 preparation isolates the fallback camera and tactical adapters under `korge` and keeps CLI icon export and archive tests renderer-neutral. `RendererSourceBoundaryTest` guards shared production sources, Compose, and the CLI. `MapViewerFrame` owns the remaining explicit KorGE dispatch. Keep the fallback operational until the compatibility release boundary is confirmed.
-
-Keep the packaged `show-gui --viewer=korge` invocation working with the equals form. KorGE starts its own window thread, so the desktop launcher must let viewer commands own the process lifetime. Schedule native Compose file dialogs on the next AWT event turn so their nested modal loop starts after Compose finishes dispatching the input event.
-
-After the fallback release, move final shared rules out of `korge`, delete KorGE views/models/dependencies and `LegacyOperationAdapter`, remove the backend selector/service seam, simplify `MapViewerFrame`, and split modules only where the resulting dependency graph warrants it. Do not mix cleanup with feature porting.
+The fallback camera and tactical adapters, KorGE source tree, dependency, and backend selector are removed. `RendererSourceBoundaryTest` guards shared production sources and the CLI. Schedule native Compose file dialogs on the next AWT event turn so their nested modal loop starts after Compose finishes dispatching the input event.
 
 ## Compatibility details that must survive
 
-- Keep the JVM-specific KorGE 5.4 dependency until removal. Premultiply every bitmap after load, trim or composition before uploading it to KorGE.
 - Keep a session's render seed stable. Terrain layers sample stable world coordinates derived from `metresPerPixel`; repeated layer/image inputs remain aligned.
-- KorGE dialog scrolling is transform-only: move clipped content and thumb, rebuilding only when content/dimensions/state changes.
-- KorGE launch layout uses `MapViewerViewportResolver.actualVirtualWidth/actualVirtualHeight`, with window dimensions only as zero-value startup fallback. Each generation owns its clipped canvas; advance generation before cancelling old work.
 - Sensor contacts remain additive `sitrepContacts` records keyed by turn and observer. Detection/loss/re-identification, Sierra numbering, retained last-seen data, 3U low-confidence inheritance, wording and supported class labels must preserve existing neutral tests.

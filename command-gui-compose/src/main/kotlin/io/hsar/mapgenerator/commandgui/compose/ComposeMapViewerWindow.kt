@@ -120,8 +120,6 @@ import io.hsar.mapgenerator.commandgui.GridReferenceFormatter
 import io.hsar.mapgenerator.commandgui.MapCoordinate
 import io.hsar.mapgenerator.commandgui.MapSelectionBox
 import io.hsar.mapgenerator.commandgui.MapSelectionScreenBounds
-import io.hsar.mapgenerator.commandgui.MapViewerBackend
-import io.hsar.mapgenerator.commandgui.MapViewerBackendProvider
 import io.hsar.mapgenerator.commandgui.MapViewerAsyncOperation
 import io.hsar.mapgenerator.commandgui.MapViewerLoadLimits
 import io.hsar.mapgenerator.commandgui.MapViewerCommand
@@ -235,10 +233,8 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-class ComposeMapViewerBackendProvider : MapViewerBackendProvider {
-    override val backend = MapViewerBackend.COMPOSE
-
-    override fun showWindow(
+class ComposeMapViewerWindow {
+    fun showWindow(
         renderMap: (MapViewerSettings) -> MapViewerRenderData,
         initialSettings: MapViewerSettings,
         initialSetupInputs: MapViewerSetupInputs,
@@ -251,7 +247,7 @@ class ComposeMapViewerBackendProvider : MapViewerBackendProvider {
         var closeRequestHandler by remember { mutableStateOf<() -> Unit>({ exitApplication() }) }
         val windowState = rememberWindowState(placement = COMPOSE_INITIAL_WINDOW_PLACEMENT)
         val applicationIcon = remember {
-            requireNotNull(ComposeMapViewerBackendProvider::class.java.classLoader.getResourceAsStream("logo512.png")) {
+            requireNotNull(ComposeMapViewerWindow::class.java.classLoader.getResourceAsStream("logo512.png")) {
                 "Application icon resource logo512.png is missing."
             }.use { stream -> Image.makeFromEncoded(stream.readBytes()).toComposeImageBitmap() }
         }

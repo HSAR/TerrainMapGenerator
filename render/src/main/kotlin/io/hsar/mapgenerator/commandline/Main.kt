@@ -6,7 +6,6 @@ import com.beust.jcommander.Parameters
 import io.hsar.mapgenerator.TerrainMapGenerator
 import io.hsar.mapgenerator.commandgui.GridColourSelector
 import io.hsar.mapgenerator.commandgui.MapLayer
-import io.hsar.mapgenerator.commandgui.MapViewerBackend
 import io.hsar.mapgenerator.commandgui.MapViewerFeatureFlag
 import io.hsar.mapgenerator.commandgui.MapViewerFrame
 import io.hsar.mapgenerator.commandgui.MapViewerLayer
@@ -38,15 +37,6 @@ import kotlin.system.exitProcess
 @Parameters(commandDescription = "Generates terrain maps and opens the command map viewer.", separators = "=")
 object LaunchGuiCommand : Command("show-gui") {
     @Parameter(
-        names = ["--viewer"],
-        description = "Viewer backend to launch: korge or compose.",
-        required = false,
-    )
-    private var viewer: String = defaultViewerBackendName()
-
-    internal val selectedBackend get() = MapViewerBackend.fromCliName(viewer)
-
-    @Parameter(
         names = ["--map"],
         description = "Path to a map image to prefill the create new operation screen.",
         required = false,
@@ -64,15 +54,12 @@ object LaunchGuiCommand : Command("show-gui") {
         val staticLayers = loadStaticImageLayers(staticImagePaths)
         val terrain = configuredTerrainOptions
         featureFlags.startupLogMessage()?.let(logger::info)
-        val selectedBackend = this.selectedBackend
-        logger.info("Launching {} viewer backend", selectedBackend.cliName)
 
         MapViewerFrame(
             renderMap = { settings -> renderViewerImage(settings, settings.seed, terrain) },
             initialSettings = viewerSettings(staticLayers),
-            initialSetupInputs = initialSetupInputs(mapPath, staticImagePaths, loadImage = selectedBackend != MapViewerBackend.COMPOSE),
+            initialSetupInputs = initialSetupInputs(mapPath, staticImagePaths, loadImage = false),
             featureFlags = featureFlags.toSet(),
-            backend = selectedBackend,
         ).showWindow()
     }
 
@@ -92,8 +79,6 @@ object LaunchGuiCommand : Command("show-gui") {
             "Enabled experimental GUI feature flag(s): ${flags.joinToString(", ")}"
         }
 }
-
-internal fun defaultViewerBackendName() = MapViewerBackend.DEFAULT.cliName
 
 @Parameters(commandDescription = "Generates a random terrain map and shows it in a GUI window.")
 object ShowImageCommand : Command("show-map") {

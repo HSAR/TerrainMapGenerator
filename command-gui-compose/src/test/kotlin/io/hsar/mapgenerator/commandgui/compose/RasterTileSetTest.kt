@@ -4,20 +4,8 @@ import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.equalTo
 import org.junit.jupiter.api.Test
 import java.awt.image.BufferedImage
-import java.util.ServiceLoader
-import io.hsar.mapgenerator.commandgui.MapViewerBackend
-import io.hsar.mapgenerator.commandgui.MapViewerBackendProvider
 
 class RasterTileSetTest {
-    @Test
-    fun `compose backend is discoverable through the facade service`() {
-        // Arrange / Act
-        val backends = ServiceLoader.load(MapViewerBackendProvider::class.java).map { it.backend }.toSet()
-
-        // Assert
-        assertThat(backends, equalTo(setOf(MapViewerBackend.COMPOSE)))
-    }
-
     @Test
     fun `splits an image into bounded edge-aware tiles without changing pixels`() {
         // Arrange
