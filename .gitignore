@@ -4,6 +4,9 @@
 # Log file
 *.log
 
+# Generated map images (existing tracked artwork remains tracked)
+*.png
+
 # Package Files #
 *.jar
 *.war
