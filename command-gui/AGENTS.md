@@ -2,7 +2,7 @@
 
 ## Current status
 
-The latest completed migration work is **Phase 5**. Compose is the default viewer and the one-release KorGE fallback window is active. Treat Phase 6 removal as planned work until that release boundary has passed.
+The latest completed migration work is **Phase 5**. Compose is the default viewer, but the Phase 6 KorGE removal was reverted because New Operation is not yet properly ported. Keep the explicit KorGE fallback until the gap in `docs/compose-migration-tracker.md` is closed.
 
 Use a strangler migration: locate tested KorGE behaviour, move reusable rules to neutral types, add renderer-independent fixtures, connect Compose through thin adapters, and remove compatibility code only after every consumer has crossed the boundary. KorGE is the compatibility backend, not the destination for new product UI.
 
@@ -90,7 +90,7 @@ Use a strangler migration: locate tested KorGE behaviour, move reusable rules to
 - Draw Compose title-control frame strokes fully inside their 42 px canvas (2 px strokes centred at logical coordinates 1 and 41). Centring them on 0 and 42 clips half the stroke and makes the controls appear taller than the title separator.
 - Every `CommandButton` uses a white focus frame; click focus and active tool/action state must never introduce the blue frame. The tool rail retains its dark selected versus main inactive fill distinction.
 - Bundle both TV Nord EF font resources and inspect them at startup. If either cannot load, log the diagnostic once and use a readable sans-serif fallback; the application must remain usable. Keep the font attribution and the authorization assumption visible in third-party notices.
-- The persistent launch shell exposes a compact bottom-left version button and top-left biome/background-information control on every launch screen, including New Operation and Ongoing Operations. They retain state across launch-screen navigation and disappear only after an operation opens. The version button opens About through the shared modal host and shows build version, runtime/font diagnostics, project licence and third-party notices, with copyable diagnostics.
+- The main launchpad exposes a compact bottom-left version button and top-left biome/background-information control. Hide both on New Operation, Ongoing Operations, and active maps; retain their state across launch-screen navigation. The version button opens About through the shared modal host and shows build version, runtime/font diagnostics, project licence and third-party notices, with copyable diagnostics.
 - Ordinary Compose content inherits white through the theme's `LocalContentColor`; translucent custom surfaces must not fall back to black. Use explicit colours only for meaningful disabled, status, warning or destructive presentation.
 - Compose selection overlays follow KorGE layering: affiliation-coloured unit highlights and stored-colour drawing highlights, then a separate translucent whole-group frame using the common selected-unit affiliation or grid-colour fallback. A single unit exposes no corner brackets or rotation handle. Every multi-selection, including legacy all-unit saves, shows brackets on its whole-group frame; resize hit targets remain disabled unless at least one selected graphic or drawing supports resize.
 - The Compose launch shell uses the same seeded topography generator, dark wash and `MapViewerLaunchpadTokens` geometry as KorGE. Preserve the centred 540×78 application header and 420×320 home panel, the 34 px header/panel title, 24 px body/button text, and the three 300×44 buttons at the legacy offsets.
@@ -140,7 +140,7 @@ Use a strangler migration: locate tested KorGE behaviour, move reusable rules to
 
 ## Remaining migration plan
 
-Phases 4 and 5 are complete and their contracts remain protected above. The 21 August 2026 renderer run exercised two attached 100%-scale monitors with Direct3D and software, all three viewport sizes and twelve presented frames per backend. Keep the KorGE fallback operational for this release before beginning removal.
+Phases 4 and 5 are complete and their contracts remain protected above. The 21 August 2026 renderer run exercised two attached 100%-scale monitors with Direct3D and software, all three viewport sizes and twelve presented frames per backend. The Phase 6 removal attempt was reverted after the Compose New Operation parity gap was reported; keep KorGE operational until that gap is verified closed.
 
 ### Phase 6 — Remove KorGE
 
@@ -148,7 +148,7 @@ Pre-Phase 6 preparation isolates the fallback camera and tactical adapters under
 
 Keep the packaged `show-gui --viewer=korge` invocation working with the equals form. KorGE starts its own window thread, so the desktop launcher must let viewer commands own the process lifetime. Schedule native Compose file dialogs on the next AWT event turn so their nested modal loop starts after Compose finishes dispatching the input event.
 
-After the fallback release, move final shared rules out of `korge`, delete KorGE views/models/dependencies and `LegacyOperationAdapter`, remove the backend selector/service seam, simplify `MapViewerFrame`, and split modules only where the resulting dependency graph warrants it. Do not mix cleanup with feature porting.
+After New Operation parity is verified, move final shared rules out of `korge`, delete KorGE views/models/dependencies and `LegacyOperationAdapter`, remove the backend selector/service seam, simplify `MapViewerFrame`, and split modules only where the resulting dependency graph warrants it. Do not mix cleanup with feature porting.
 
 ## Compatibility details that must survive
 

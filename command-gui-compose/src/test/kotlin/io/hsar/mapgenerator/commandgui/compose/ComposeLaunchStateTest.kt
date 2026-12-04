@@ -30,20 +30,23 @@ class ComposeLaunchStateTest {
     }
 
     @Test
-    fun `persistent launch chrome remains on every launch screen and leaves with an opened operation`() {
+    fun `biome and version chrome appears only on the main launchpad`() {
         val state = ComposeLaunchState()
 
-        val mainChrome = state.showsPersistentLaunchChrome
+        val mainChrome = state.showsLaunchpadChrome
         state.showNewOperation()
-        val newOperationChrome = state.showsPersistentLaunchChrome
+        val newOperationChrome = state.showsLaunchpadChrome
         state.showExistingOperations()
-        val ongoingOperationsChrome = state.showsPersistentLaunchChrome
+        val ongoingOperationsChrome = state.showsLaunchpadChrome
+        state.returnToLaunchpad()
+        val returnedChrome = state.showsLaunchpadChrome
         state.openOperation(document("Opened Operation"))
 
         assertThat(mainChrome, equalTo(true))
-        assertThat(newOperationChrome, equalTo(true))
-        assertThat(ongoingOperationsChrome, equalTo(true))
-        assertThat(state.showsPersistentLaunchChrome, equalTo(false))
+        assertThat(newOperationChrome, equalTo(false))
+        assertThat(ongoingOperationsChrome, equalTo(false))
+        assertThat(returnedChrome, equalTo(true))
+        assertThat(state.showsLaunchpadChrome, equalTo(false))
     }
 
     @Test

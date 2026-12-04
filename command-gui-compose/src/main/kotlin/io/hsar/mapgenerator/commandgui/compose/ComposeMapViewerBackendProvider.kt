@@ -369,7 +369,7 @@ private fun ComposeMapViewer(
         )
         }
     }
-    if (launchState.showsPersistentLaunchChrome) {
+    if (launchState.showsLaunchpadChrome) {
         ComposeLaunchBackgroundPanel(
             state = launchBackgroundState,
             expanded = launchBackgroundExpanded,
@@ -415,8 +415,8 @@ internal class ComposeLaunchState(initialScreen: ComposeLaunchScreen = ComposeLa
     var activeMap by mutableStateOf<ComposeActiveMap?>(null)
         private set
 
-    val showsPersistentLaunchChrome: Boolean
-        get() = activeMap == null
+    val showsLaunchpadChrome: Boolean
+        get() = activeMap == null && screen == ComposeLaunchScreen.MAIN
 
     fun showNewOperation() {
         screen = ComposeLaunchScreen.NEW_OPERATION
