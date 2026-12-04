@@ -22,9 +22,6 @@ AWT only for native operating-system dialogs.
 KorGE remains selectable during migration through `MapViewerBackendProvider`. It is a temporary
 compatibility backend, not an interop surface inside the Compose window.
 
-Phase 6 update (December 2026): the compatibility release has ended. KorGE and the backend
-provider have been removed; the CLI now opens Compose directly.
-
 ## Alternatives
 
 - **libGDX / Scene2D:** the best alternative game engine considered. It includes `TextArea`,

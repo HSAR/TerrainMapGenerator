@@ -12,7 +12,7 @@ dependencies {
     implementation(project(":facility-generator"))
     implementation(project(":ship-generator"))
     implementation(project(":command-gui"))
-    implementation(project(":command-gui-compose"))
+    runtimeOnly(project(":command-gui-compose"))
     implementation(libs.compose.runtime)
     implementation(libs.jcommander)
     implementation(libs.log4j.api)

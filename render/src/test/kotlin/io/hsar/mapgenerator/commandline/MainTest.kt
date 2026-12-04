@@ -2,6 +2,7 @@ package io.hsar.mapgenerator.commandline
 
 import com.beust.jcommander.JCommander
 import io.hsar.mapgenerator.commandgui.MapViewerFeatureFlag
+import io.hsar.mapgenerator.commandgui.MapViewerBackend
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.equalTo
 import org.hamcrest.Matchers.hasItem
@@ -15,10 +16,27 @@ import javax.imageio.ImageIO
 class MainTest {
 
     @Test
-    fun `show gui rejects the retired backend selector`() {
-        val commander = JCommander.newBuilder().addCommand(LaunchGuiCommand.name, LaunchGuiCommand).build()
-        org.junit.jupiter.api.assertThrows<com.beust.jcommander.ParameterException> {
-            commander.parse("show-gui", "--viewer=korge")
+    fun `show gui defaults to Compose while KorGE remains selectable`() {
+        assertThat(defaultViewerBackendName(), equalTo(MapViewerBackend.COMPOSE.cliName))
+        assertThat(MapViewerBackend.fromCliName("korge"), equalTo(MapViewerBackend.KORGE))
+    }
+
+    @Test
+    fun `show gui parses both documented and space separated viewer options`() {
+        fun parse(vararg options: String) {
+            JCommander.newBuilder()
+                .addCommand(LaunchGuiCommand.name, LaunchGuiCommand)
+                .build()
+                .parse("show-gui", *options)
+        }
+
+        try {
+            parse("--viewer=korge")
+            assertThat(LaunchGuiCommand.selectedBackend, equalTo(MapViewerBackend.KORGE))
+            parse("--viewer", "compose")
+            assertThat(LaunchGuiCommand.selectedBackend, equalTo(MapViewerBackend.COMPOSE))
+        } finally {
+            parse("--viewer", defaultViewerBackendName())
         }
     }
 

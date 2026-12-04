@@ -5,7 +5,7 @@ plugins {
 dependencies {
     api(project(":library"))
     implementation(project(":contour-generator"))
-    implementation(libs.coroutines.core)
+    implementation(libs.korge)
     implementation(libs.batik.transcoder)
     implementation(libs.jackson.databind)
     implementation(libs.jackson.kotlin)
